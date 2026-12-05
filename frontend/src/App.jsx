@@ -1,0 +1,168 @@
+
+import React from "react";
+import "./AppLayout.css";
+import {
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+} from "react-router-dom";
+
+import { useAuth } from "./context/AuthContext";
+
+// Authentication
+import Login from "./assets/pages/Login";
+
+// Layout
+import DashboardLayout from "./layouts/DashboardLayout";
+
+// Role-based dashboards
+import SuperAdminDashboard from "./pages/superadmin/SuperAdminDashboard";
+import OfficeDashboard from "./pages/office/OfficeDashboard";
+import GodownDashboard from "./pages/godown/GodownDashboard";
+import EmployeeDashboard from "./pages/employee/EmployeeDashboard";
+import Employees from "./pages/shared/Employees";
+import Attendance from "./pages/shared/Attendance";
+import Clients from "./pages/shared/Clients";
+import WorkOrders from "./pages/shared/WorkOrders";
+import Inventory from "./pages/shared/Inventory";
+import Suppliers from "./pages/shared/Suppliers";
+import StockTransactions from "./pages/shared/StockTransactions";
+import CashTransactions from "./pages/shared/CashTransactions";
+import Invoices from "./pages/shared/Invoices";
+import Payments from "./pages/shared/Payments";
+import Locations from "./pages/shared/Locations";
+import Outlets from "./pages/shared/Outlets";
+import Payroll from "./pages/shared/Payroll";
+import LeaveRequests from "./pages/shared/LeaveRequests";
+import AuditLogs from "./pages/shared/AuditLogs";
+import Notifications from "./pages/shared/Notifications";
+import Reports from "./pages/shared/Reports";
+import Purchases from "./pages/shared/Purchases";
+
+// Loading screen
+function LoadingScreen() {
+  return (
+    <div className="loading-screen">
+      <div className="loading-content">
+        <div className="loading-spinner"></div>
+        <h2>LIMELIGHT ERP</h2>
+        <p>Loading your workspace...</p>
+      </div>
+    </div>
+  );
+}
+
+// Protected route
+function ProtectedRoute() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return <LoadingScreen />;
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return (
+    <DashboardLayout>
+      <Outlet />
+    </DashboardLayout>
+  );
+}
+
+// Role-based dashboard
+function RoleDashboard() {
+  const { user } = useAuth();
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  switch (user.role) {
+    case "super_admin":
+      return <SuperAdminDashboard />;
+
+    case "office_admin":
+      return <OfficeDashboard />;
+
+    case "godown_admin":
+      return <GodownDashboard />;
+
+    case "employee":
+      return <EmployeeDashboard />;
+
+    default:
+      return (
+        <div className="invalid-role">
+          <h2>Access Restricted</h2>
+          <p>
+            Your account role is not recognised.
+            Please contact your system administrator.
+          </p>
+        </div>
+      );
+  }
+}
+
+// Main application
+export default function App() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return <LoadingScreen />;
+  }
+
+  return (
+    <Routes>
+
+      {/* Login */}
+      <Route
+        path="/login"
+        element={
+          user
+            ? <Navigate to="/" replace />
+            : <Login />
+        }
+      />
+
+      {/* Protected ERP workspace */}
+      <Route element={<ProtectedRoute />}>
+
+        {/* Automatic dashboard based on logged-in role */}
+        <Route
+          path="/"
+          element={<RoleDashboard />}
+        />
+
+        <Route path="/employees" element={<Employees />} />
+        <Route path="/attendance" element={<Attendance />} />
+        <Route path="/clients" element={<Clients />} />
+        <Route path="/work-orders" element={<WorkOrders />} />
+        <Route path="/inventory" element={<Inventory />} />
+        <Route path="/suppliers" element={<Suppliers />} />
+        <Route path="/stock-movements" element={<StockTransactions />} />
+        <Route path="/cash-flow" element={<CashTransactions />} />
+        <Route path="/purchases" element={<Purchases />} />
+        <Route path="/invoices" element={<Invoices />} />
+        <Route path="/payments" element={<Payments />} />
+        <Route path="/locations" element={<Locations />} />
+        <Route path="/outlets" element={<Outlets />} />
+        <Route path="/payroll" element={<Payroll />} />
+        <Route path="/leave" element={<LeaveRequests />} />
+        <Route path="/audit-logs" element={<AuditLogs />} />
+        <Route path="/notifications" element={<Notifications />} />
+        <Route path="/reports" element={<Reports />} />
+
+        {/* Unknown routes */}
+        <Route
+          path="*"
+          element={<Navigate to="/" replace />}
+        />
+
+      </Route>
+
+    </Routes>
+  );
+}
