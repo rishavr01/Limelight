@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import api from "./services/api";
+import { websiteApi as api } from "./services/api";
 import { readSlides, unpack, sensitive } from "./deck";
 const folders = [
   "Company Logos",
@@ -192,7 +192,7 @@ export function Importer({ upload, append }) {
     </article>
   );
 }
-export function Library({ choose, upload, active, replaceAsset, inUse }) {
+export function Library({ editable, choose, upload, active, replaceAsset, inUse }) {
   const [items, set] = useState([]),
     [folder, filter] = useState(""),
     [search, find] = useState(""),
@@ -314,7 +314,7 @@ export function Library({ choose, upload, active, replaceAsset, inUse }) {
                 </button>
               </>
             )}
-            {(m.kind === "image"
+            {editable && (m.kind === "image"
               ? ["logo", "favicon", "portfolio", ...(active ? ["section"] : [])]
               : active
                 ? [m.kind]

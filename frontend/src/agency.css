@@ -88,7 +88,7 @@
 }
 .store nav,
 .store section {
-  padding: clamp(34px, 6vw, 108px) 7%;
+  padding: var(--section-padding, clamp(34px, 6vw, 108px)) 7%;
   border-bottom: 1px solid #30182120;
 }
 .store nav,
@@ -288,7 +288,7 @@
     display: block;
   }
   .store.compact section {
-    padding: 20px;
+    padding: var(--section-padding, 20px) 20px;
   }
   .agency .tools > * {
     max-width: 100%;
@@ -411,3 +411,25 @@
     grid-column: span 12 !important;
   }
 }
+
+.agency.centre { padding: clamp(14px, 3vw, 40px); background: #faf7f1; min-height: 100vh; }
+.centre-heading { background: #57202a; color: white; padding: clamp(18px, 3vw, 36px); border-radius: 18px; }
+.centre-heading span { letter-spacing: .16em; color: #f1d4ab; font-size: .76rem; }
+.centre-heading h2 { margin: .4em 0; font-size: clamp(1.45rem, 3vw, 2.3rem); line-height: 1.15; color: inherit; }
+.agency .centre-heading a { color: white; }
+.centre-tabs { border-block: 1px solid #ddcfc9; padding: 10px 0; }
+.centre-tabs button:last-child { margin-left: auto; }
+.centre .builder > *, .centre .tools > * { min-width: 0; max-width: 100%; }
+.centre summary { cursor: pointer; color: #702738; font-weight: 600; }
+.centre button:disabled { opacity: .55; cursor: not-allowed; }
+.centre strong[role=status]:not(:empty) { display: block; padding: 12px; background: #f4e6d5; color: #57202a; }
+.centre iframe { display: block; margin-inline: auto; }
+@media (max-width: 600px) {
+  .centre .tools label { width: 100%; }
+  .centre .tools { gap: 3px; }
+  .centre .centre-tabs button { flex: 1 1 40%; }
+}
+
+
+.store.none .tiles > * { transition: none; }
+.store.none .tiles > *:hover { transform: none; }

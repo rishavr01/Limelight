@@ -4,7 +4,9 @@
   "description": "LIMELIGHT Advertising & Marketing Network ERP Backend",
   "main": "server.js",
   "scripts": {
-    "test": "node tests/area.mjs && node tests/agency.cjs",
+    "test": "node tests/area.mjs && node tests/agency.cjs && node tests/env-admin.cjs && node tests/env-admin-permissions.cjs",
+    "test:homepage": "node tests/homepage.cjs",
+    "test:browser": "node tests/browser-auth.cjs",
     "preview:isolated": "node tests/preview.cjs",
     "start": "node server.js",
     "dev": "nodemon server.js"

@@ -1,13 +1,13 @@
 
 import React, { useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Users, ClipboardList, Building2, MapPin,
   Package, Truck, ShieldCheck, Menu, X,
   LogOut, ChevronDown, ClipboardCheck, BriefcaseBusiness, Boxes, Banknote, FileText, CreditCard, Bell, BarChart3, ShoppingCart
 } from "lucide-react";
 import { useAuth } from "../context/session";
-import api from "../services/api";
+import { erpApi as api } from "../services/api";
 import "./DashboardLayout.css";
 
 const navigation = [
@@ -31,7 +31,7 @@ const navigation = [
       { label: "Leave", path: "/leave", icon: ClipboardCheck, roles: ["super_admin", "office_admin", "employee"] },
       { label: "Audit Logs", path: "/audit-logs", icon: ShieldCheck, roles: ["super_admin"] },
       { label: "Notifications", path: "/notifications", icon: Bell },
-      { label: "Reports", path: "/reports", icon: BarChart3, roles: ["super_admin", "office_admin", "godown_admin"] },
+      { label: "Reports", path: "/reports", icon: BarChart3 },
     ],
   },
   {
@@ -81,7 +81,7 @@ export default function DashboardLayout({ children }) {
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  const currentPath = location.pathname;
+  const currentPath = location.pathname.replace(/\/$/, "").toLowerCase();
   const currentPage = pageNames[currentPath] || "Overview";
 
   const handleLogout = () => {
@@ -104,6 +104,9 @@ export default function DashboardLayout({ children }) {
   const role = (user?.role || "employee").replaceAll("_", " ");
 
 
+
+  const currentItem = navigation.flatMap(group => group.items).find(item => item.path === currentPath);
+  if (currentItem?.roles && !currentItem.roles.includes(user?.role)) return <Navigate to="/erp" replace />;
 
   return (
     <div className="erp-layout">

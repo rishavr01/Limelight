@@ -5,7 +5,7 @@ import {
   Truck, Wallet, CreditCard, RefreshCw, AlertCircle,
   CalendarCheck, FileText, MapPinned, Store, Banknote, Boxes, ShoppingCart
 } from "lucide-react";
-import api from "../../services/api";
+import { erpApi as api } from "../../services/api";
 import "./Dashboard.css";
 
 const dashboardConfig = {

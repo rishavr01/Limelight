@@ -53,14 +53,12 @@ function LoadingScreen() {
 
 // Protected route
 function ProtectedRoute() {
-  const { user, websiteUser, loading, websiteLoading } = useAuth();
+  const { user, loading, websiteLoading } = useAuth();
 
   if (loading || websiteLoading) {
     return <LoadingScreen />;
   }
 
-  const portalUser = user || websiteUser;
-  if (portalUser?.role === "website_admin") return <Navigate to="/store-admin" replace />;
   if (!user) {
     return <Navigate to="/login" replace />;
   }
@@ -74,10 +72,8 @@ function ProtectedRoute() {
 
 // Role-based dashboard
 function RoleDashboard() {
-  const { user, websiteUser } = useAuth();
+  const { user } = useAuth();
 
-  const portalUser = user || websiteUser;
-  if (portalUser?.role === "website_admin") return <Navigate to="/store-admin" replace />;
   if (!user) {
     return <Navigate to="/login" replace />;
   }
@@ -107,7 +103,7 @@ function RoleDashboard() {
 
 // Main application
 export default function App() {
-  const { user, websiteUser, loading, websiteLoading } = useAuth();
+  const { websiteUser, loading, websiteLoading } = useAuth();
 
   if (loading || websiteLoading) {
     return <LoadingScreen />;
@@ -120,28 +116,23 @@ export default function App() {
       ))}
       <Route
         path="/store-admin/login"
-        element={
-          (["super_admin", "website_admin"].includes(user?.role) ||
-            ["super_admin", "website_admin"].includes(websiteUser?.role)) ? (
-            <Navigate to="/store-admin" />
-          ) : (
-            <Login website />
-          )
-        }
+        element={<Navigate to="/login?portal=website" replace />}
       />
       <Route
         path="/store-admin"
         element={
-          (["super_admin", "website_admin"].includes(user?.role) ||
-            ["super_admin", "website_admin"].includes(websiteUser?.role)) ? (
+          ["super_admin", "website_admin"].includes(websiteUser?.role) ? (
             <Admin />
           ) : (
-            <Navigate to="/store-admin/login" />
+            <Navigate to="/login?portal=website" replace />
           )
         }
       />
 
-      <Route path="/login" element={user ? <Navigate to="/erp" replace /> : <Login />} />
+      <Route
+        path="/login"
+        element={<Login />}
+      />
 
       {/* Protected ERP workspace */}
       <Route element={<ProtectedRoute />}>

@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Plus, RefreshCw, Search, X } from "lucide-react";
-import api from "../../services/api";
+import { erpApi as api } from "../../services/api";
 import { useAuth } from "../../context/session";
 import "./ModulePage.css";
 import { area } from "../../../../backend/utils/area.mjs";
@@ -13,7 +13,7 @@ const moduleConfig = {
       ["client", "Client", "reference", true, "always", "clients"],
       ["name", "Project name", "text", true],
       ["locations", "Locations", "multireference", false, "always", "locations"],
-      ["existingOutlet", "Existing outlet name", "reference", false, "always", "outlets"],
+      ["outlets", "Linked outlets", "multireference", false, "always", "outlets"],
       ["newOutlet", "New outlet name", "text"],
       ["siteLocation", "New outlet location", "reference", false, "always", "locations"],
     ],
@@ -22,6 +22,7 @@ const moduleConfig = {
       ["client", "Client"],
       ["locations", "Locations"],
       ["outletNames","Outlet name"],["details", "Outlets & Recce"],
+      ["outletCount", "Outlets"], ["totalMeasuredSqFt", "Measured sq. ft."],
     ],
   },
   employees: {
@@ -479,6 +480,16 @@ export default function ModulePage({ module }) {
   const { user } = useAuth();
   const [rows, setRows] = useState([]);
   const [references, setReferences] = useState({});
+  const pending = useRef(null);
+  const [status, setStatus] = useState("");
+  const statuses = ({
+    payroll: ["draft", "approved", "paid"],
+    invoices: ["draft", "unpaid", "partially_paid", "paid", "overdue", "cancelled"],
+    purchases: ["draft", "ordered", "received", "cancelled"],
+    "leave-requests": ["pending", "approved", "rejected"],
+    inventory: ["active", "inactive"],
+    locations: ["active", "inactive"],
+  })[module] || config.fields.find(([name, , type]) => name === "status" && type === "select")?.[5];
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -523,40 +534,45 @@ export default function ModulePage({ module }) {
     () => [
       ...new Set(
         config.fields
-          .filter((field) => ["reference", "multireference"].includes(field[2]))
+          .filter((field) => (!isEmployee || field[4] !== "admin") && ["reference", "multireference"].includes(field[2]))
           .map((field) => field[5]),
       ),
     ],
-    [config],
+    [config, isEmployee],
   );
 
   const load = useCallback(
     async (page = 1) => {
+      pending.current?.abort();
+      const controller = new AbortController();
+      pending.current = controller;
       setLoading(true);
       setError("");
       try {
         const response = await api.get(`/records/${config.resource}`, {
           params: {
             group: new URLSearchParams(location.search).get("group"),
+            status: status || undefined,
             search: query,
             page,
             limit: 20,
           },
+          signal: controller.signal,
         });
         setRows(response.data.data || []);
         setPagination(response.data.pagination || { page: 1, pages: 1, total: 0 });
       } catch (err) {
-        setError(err.response?.data?.message || "Could not load this module");
+        if (!controller.signal.aborted) setError(err.response?.data?.message || "Could not load this module");
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     },
-    [config, query],
+    [config, query, status],
   );
 
   useEffect(() => {
     const timer=setTimeout(()=>load(),query?150:0)
-    return ()=>clearTimeout(timer)
+    return () => { clearTimeout(timer); pending.current?.abort(); }
   }, [load,query]);
   useEffect(() => {
     let active = true;
@@ -573,7 +589,7 @@ export default function ModulePage({ module }) {
       .then((entries) => {
         if (active) setReferences(Object.fromEntries(entries));
       })
-      .catch(() => {});
+      .catch((err) => { if (active) setError(err.response?.data?.message || "Could not load form options"); });
     return () => {
       active = false;
     };
@@ -598,9 +614,10 @@ export default function ModulePage({ module }) {
           ?.locations.some((l) => l._id === r._id);
       if (options === "outlets" && module === "projects")
         return (
-          !r.project &&
-          (!r.location || form.locations?.includes(r.location._id)) &&
-          (r._id === form.existingOutlet || r.name.toLowerCase().includes(searchSite.toLowerCase()))
+          (!r.project || (form.outlets || []).includes(r._id)) &&
+          r.client?._id === form.client &&
+          (!r.location || !form.locations?.length || form.locations.includes(r.location._id)) &&
+          r.name.toLowerCase().includes(searchSite.toLowerCase())
         );
       if (options === "outlets" && module === "work-orders")
         return (
@@ -640,11 +657,11 @@ export default function ModulePage({ module }) {
     setEditingId(null);
     setForm({
       date: new Date().toISOString().slice(0, 10),
-      status: module === "work-orders" ? "new" : "active",
+      status: module === "work-orders" ? "new" : module === "attendance" ? "present" : "active",
       role: "employee",
       direction: "expense",
       method: "cash",
-      kind: "inward",
+      kind: module === "locations" ? "state" : "inward",
       priority: "normal",
     });
     setError("");
@@ -719,14 +736,12 @@ export default function ModulePage({ module }) {
       let savedId = editingId;
       if (editingId) await api.put(`/records/${config.resource}/${editingId}`, payload);
       else savedId = (await api.post(`/records/${config.resource}`, payload)).data.data?._id;
-      if (module === "projects" && payload.existingOutlet) {
+      if (module === "projects" && payload.outlets?.length) {
         setEditingId(savedId);
-        const original = references.outlets.find((o) => o._id === payload.existingOutlet);
-        await api.put("/records/outlets/" + original._id, {
-          project: savedId,
-          location: original.location?._id || payload.siteLocation || payload.locations?.[0],
-        });
-        setForm((f) => ({ ...f, existingOutlet: "" }));
+        await Promise.all(payload.outlets.map((outletId) => {
+          const outlet = references.outlets.find((o) => o._id === outletId);
+          return api.put("/records/outlets/" + outletId, { project: savedId, location: outlet?.location?._id || payload.locations?.[0] });
+        }));
       }
       if (module === "projects" && payload.newOutlet) {
         setEditingId(savedId);
@@ -910,6 +925,12 @@ export default function ModulePage({ module }) {
           />
           <button type="submit">Search</button>
         </form>
+        {statuses && !new URLSearchParams(location.search).has("group") && (
+          <select aria-label="Filter by status" value={status} onChange={e => setStatus(e.target.value)}>
+            <option value="">All statuses</option>
+            {statuses.map(value => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}
+          </select>
+        )}
         <span>{pagination.total} records</span>
       </div>
       <div className="module-table-wrap">
@@ -1306,7 +1327,12 @@ export default function ModulePage({ module }) {
                         onChange={(e) => setForm((old) => ({ ...old, [name]: e.target.value }))}
                       >
                         {!required && <option value="">Select…</option>}
-                        {options.map((option) =>
+                        {options.filter(option => {
+                          if (name === "role" && user.role === "office_admin") return option === "employee";
+                          if (module !== "work-orders" || name !== "status") return true;
+                          if (!editingId) return option === "new";
+                          return user.role === "super_admin" || !["approved", "rejected", "cancelled"].includes(option);
+                        }).map((option) =>
                           option === "reference" ? null : (
                             <option value={option} key={option}>
                               {option.replaceAll("_", " ")}

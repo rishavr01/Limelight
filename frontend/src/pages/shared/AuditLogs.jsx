@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
-import api from "../../services/api";
+import { erpApi as api } from "../../services/api";
 import "./ModulePage.css";
 
 export default function AuditLogs() {

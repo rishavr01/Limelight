@@ -1,12 +1,24 @@
 
 import React, { useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff, LockKeyhole, Mail, ArrowRight, ShieldCheck } from "lucide-react";
 import { useAuth } from "../../context/session";
 import "./Login.css";
 
 const year = new Date().getFullYear();
-export default function Login({website=false}) {
+
+const WORKSPACES = [
+  { id: "erp", label: "ERP Portal", description: "Business management system" },
+  { id: "website", label: "Website Administrator", description: "Website management centre" },
+];
+
+export default function Login() {
   const { login } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const workspace = searchParams.get("portal") === "website" ? "website" : "erp";
+  const isWebsite = workspace === "website";
 
   const [form, setForm] = useState({
     email: "",
@@ -37,8 +49,8 @@ export default function Login({website=false}) {
 
     try {
       setLoading(true);
-      await login(form.email.trim(), form.password,website);
-      window.location.href = website?"/store-admin":"/erp";
+      await login(form.email.trim(), form.password, isWebsite);
+      navigate(isWebsite ? "/store-admin" : "/erp", { replace: true });
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -64,7 +76,7 @@ export default function Login({website=false}) {
           </div>
 
           <div className="login-brand-message">
-            <span className="login-eyebrow">{website?"WEBSITE MANAGEMENT CENTRE":"BUSINESS MANAGEMENT SYSTEM"}</span>
+            <span className="login-eyebrow">LIMELIGHT ONE PLATFORM</span>
             <h1>One platform.<br />Complete control.</h1>
             <p>
               Manage your workforce, advertising projects, inventory,
@@ -83,13 +95,34 @@ export default function Login({website=false}) {
         <div className="login-form-container">
           <div className="login-mobile-brand">
             <div className="login-logo-mark">L</div>
-            <span>LIMELIGHT ERP</span>
+            <span>LIMELIGHT</span>
           </div>
 
           <div className="login-heading">
             <span>WELCOME BACK</span>
-            <h2>{website?"Website administrator sign in":"Sign in to your account"}</h2>
-            <p>Enter your registered credentials to continue.</p>
+            <h2>{isWebsite ? "Website administrator sign in" : "ERP portal sign in"}</h2>
+            <p>Choose your workspace and enter your registered credentials.</p>
+          </div>
+
+          <div className="login-workspace-switch" role="tablist" aria-label="Select workspace">
+            {WORKSPACES.map((ws) => (
+              <button
+                key={ws.id}
+                type="button"
+                disabled={loading}
+                role="tab"
+                aria-selected={workspace === ws.id}
+                className={`login-workspace-option${workspace === ws.id ? " active" : ""}`}
+                onClick={() => {
+                  navigate(ws.id === "website" ? "/login?portal=website" : "/login", { replace: true });
+                  setError("");
+                  setRecovery(false);
+                }}
+              >
+                <span className="login-workspace-label">{ws.label}</span>
+                <span className="login-workspace-desc">{ws.description}</span>
+              </button>
+            ))}
           </div>
 
           <form onSubmit={handleSubmit} className="login-form">
@@ -146,7 +179,7 @@ export default function Login({website=false}) {
               className="login-submit"
               disabled={loading}
             >
-              {loading ? "Signing in..." : "Sign in to dashboard"}
+              {loading ? "Signing in..." : `Sign in to ${isWebsite ? "Website Administration" : "ERP"}`}
               {!loading && <ArrowRight size={18} />}
             </button>
 
@@ -164,7 +197,7 @@ export default function Login({website=false}) {
               >
                 {recovery ? "Hide help" : "Forgot password?"}
               </button>
-              {!website && <a href="/" className="login-back-link">← Back to website</a>}
+              <a href="/" className="login-back-link">← Back to website</a>
             </div>
           </form>
 

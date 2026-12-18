@@ -74,7 +74,10 @@ const login = async (req, res) => {
 
     const portal = req.body.website ? "website" : "erp";
 
-    if(req.body.website ? !["website_admin","super_admin"].includes(user.role) : user.role==="website_admin")return res.status(403).json({message:"Use the correct sign-in portal"})
+    if (portal === "website" && !["website_admin", "super_admin"].includes(user.role))
+      return res.status(403).json({ message: "This account uses the ERP Portal. Select ERP Portal to sign in." });
+    if (portal === "erp" && user.role === "website_admin")
+      return res.status(403).json({ message: "This account uses Website Administration. Select Website Administrator to sign in." });
     if(req.body.website)await require('../models/AuditLog').create({user:user.id,userName:user.name,module:"website",action:"SIGN_IN"})
     user.lastLogin = new Date();
     await user.save();

@@ -1,9 +1,10 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useAuth } from "./context/session";
-import api from "./services/api";
+import api, { erpApi, websiteApi } from "./services/api";
 import { Downloads } from "./Field";
 import { area } from "../../backend/utils/area.mjs";
-import { Importer, Library } from "./Media";
+const Importer = React.lazy(() => import("./Media").then(m => ({ default: m.Importer })));
+const Library = React.lazy(() => import("./Media").then(m => ({ default: m.Library })));
 import { Preview, Comparison } from "./Preview";
 const kinds = [
   "Custom",
@@ -11,6 +12,7 @@ const kinds = [
   "About",
   "Experience",
   "Services",
+  "Product",
   "Portfolio",
   "Clients",
   "Machinery",
@@ -29,6 +31,12 @@ const services =
 const initial = {
   name: "LIMELIGHT ADVERTISING & MARKETING NETWORK",
   logo: "",
+  logoHeight: 60,
+  productTitle: "Products",
+  allLabel: "All",
+  closeLabel: "Close ×",
+  previousLabel: "Previous",
+  nextLabel: "Next",
   favicon: "",
   color: "#8c2939",
   background: "#faf7f1",
@@ -88,7 +96,7 @@ const initial = {
 };
 const pages = {
   "/about": ["About", "Experience", "Workshop", "Machinery", "Coverage", "Why us"],
-  "/services": ["Services", "Machinery"],
+  "/services": ["Services", "Product", "Machinery"],
   "/portfolio": ["Portfolio", "Clients", "Testimonials"],
   "/contact": ["Contact", "Workshop", "Coverage"],
   "/request-quote": ["Quotation"],
@@ -96,6 +104,7 @@ const pages = {
 const msg = (e) => e.response?.data?.message || e.message;
 const safeLink = (v) => (/^(https:\/\/|\/(?![/\\])|#)/.test(v || "") ? v : "/");
 function QuoteForm({ options, preview, section, query }) {
+  const submission = useRef(null);
   const [estimate, set] = useState({}),
     [notice, say] = useState(""),
     [busy, wait] = useState(false);
@@ -111,7 +120,11 @@ function QuoteForm({ options, preview, section, query }) {
     const form = e.currentTarget;
     wait(true);
     try {
-      await api.postForm("/site/enquiries", new FormData(form));
+      const body = new FormData(form);
+      submission.current ??= Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+      body.set("submissionId", submission.current);
+      await api.postForm("/site/enquiries", body);
+      submission.current = null;
       form.reset();
       set({});
       say("Thank you. Your request has been received.");
@@ -144,7 +157,7 @@ function QuoteForm({ options, preview, section, query }) {
           {section["label_" + k] || label}
           {k === "service" ? (
             <select required name={k} defaultValue={new URLSearchParams(query).get("service") || ""}>
-              <option value="">Choose service</option>
+              <option value="">{section.chooseLabel || "Choose service"}</option>
               {options.map((o) => (
                 <option key={o}>{o}</option>
               ))}
@@ -173,7 +186,7 @@ function QuoteForm({ options, preview, section, query }) {
           )}
         </label>
       ))}
-      <output>Estimated area · {total} sq ft</output>
+      <output>{section.areaLabel || "Estimated area"} · {total} sq ft</output>
       <button disabled={busy || preview}>
         {busy ? "Sending…" : section.submitLabel || "Send request ↗"}
       </button>
@@ -214,7 +227,7 @@ function Billboard({ s, options }) {
           "perspective(900px) translateX(" +
           (Number(s.position) || 0) +
           "%) rotateY(" +
-          ((Number(s.rotation) || -12) + angle) +
+          ((s.rotation === "" || s.rotation == null ? -12 : Number(s.rotation)) + angle) +
           "deg) scale(" +
           (Number(s.scale) || 1) +
           ")",
@@ -222,21 +235,25 @@ function Billboard({ s, options }) {
       onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
       onPointerMove={move}
       onPointerUp={() => rotate(0)}
-      onClick={() => (s.image ? rotate(angle ? 0 : 20) : next((index + 1) % Math.max(options.length, 1)))}
+      onClick={(e) => {
+        if (!s.image) next((index + 1) % Math.max(options.length, 1));
+        else if (!e.currentTarget.closest(".none") && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+          rotate(angle ? 0 : 20);
+      }}
     >
       {s.image ? (
         <img src={s.image} draggable="false" alt={s.alt || s.heading} />
       ) : (
         <>
-          <small>LIMELIGHT / {String(index + 1).padStart(2, "0")}</small>
+          <small>{s.billboardLabel || "LIMELIGHT"} / {String(index + 1).padStart(2, "0")}</small>
           <b>{options[index] || s.heading}</b>
-          <small>Next service →</small>
+          <small>{s.nextServiceLabel || "Next service →"}</small>
         </>
       )}
     </div>
   );
 }
-function Experience({ heading }) {
+function Experience({ heading, duration, effect }) {
   const ref = useRef();
   useEffect(() => {
     const el = ref.current;
@@ -254,7 +271,7 @@ function Experience({ heading }) {
       observer.disconnect();
       const start = performance.now();
       const animate = (now) => {
-        const t = Math.min(1, Math.max(0, (now - start) / 800));
+        const t = Math.min(1, Math.max(0, (now - start) / duration));
         el.textContent = t === 1 ? heading : Math.round(number * t) + (heading.endsWith("+") ? "+" : "");
         if (t < 1) frame = requestAnimationFrame(animate);
       };
@@ -265,15 +282,15 @@ function Experience({ heading }) {
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [heading]);
+  }, [heading, duration, effect]);
   return <h2 ref={ref}>{heading}</h2>;
 }
-function Clients({ items, title }) {
+function Clients({ items, title, site }) {
   const track = useRef();
   const slide = (n) =>
     track.current.scrollBy({
       left: n * 230,
-      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      behavior: site.effect === "none" || matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
   return (
     <section>
@@ -281,7 +298,7 @@ function Clients({ items, title }) {
       <div className="logos" ref={track}>
         {items.map((t, j) => (
           <div key={j}>
-            {t.image && <img src={t.image} loading="lazy" alt={t.alt || t.heading} />}
+            {t.image && <img style={{ height: Number(t.logoHeight) || undefined, maxHeight: Number(t.logoHeight) || 100, objectFit: "contain" }} src={t.image} loading="lazy" alt={t.alt || t.heading} />}
             {t.heading}
             <p>{t.text}</p>
             <Asset section={t} />
@@ -291,8 +308,8 @@ function Clients({ items, title }) {
       </div>
       {items.length > 1 && (
         <>
-          <button onClick={() => slide(-1)}>Previous</button>
-          <button onClick={() => slide(1)}>Next</button>
+          <button onClick={() => slide(-1)}>{site.previousLabel || "Previous"}</button>
+          <button onClick={() => slide(1)}>{site.nextLabel || "Next"}</button>
         </>
       )}
     </section>
@@ -304,16 +321,17 @@ function Asset({ section: s }) {
       {s.video && <video style={{ maxWidth: "100%" }} controls preload="metadata" src={s.video} />}
       {s.document && (
         <a href={s.document} target="_blank" rel="noreferrer">
-          View document ↗
+          {s.documentLabel || "View document ↗"}
         </a>
       )}
     </>
   );
 }
-function Gallery({ items, title }) {
+function Gallery({ items, title, site }) {
   const [category, set] = useState("All"),
     [idx, open] = useState(-1);
-  const list = items.filter((s) => category === "All" || s.category === category);
+  const selected = items.some(s => s.category === category) ? category : "All";
+  const list = items.filter((s) => selected === "All" || s.category === selected);
   useEffect(() => {
     const key = (e) => {
       if (e.key === "Escape") open(-1);
@@ -325,8 +343,8 @@ function Gallery({ items, title }) {
     <section>
       <h2>{items[0].groupTitle || title}</h2>
       {["All", ...new Set(items.map((s) => s.category).filter(Boolean))].map((c) => (
-        <button key={c} aria-pressed={category === c} onClick={() => set(c)}>
-          {c}
+        <button key={c} aria-pressed={selected === c} onClick={() => { set(c); open(-1); }}>
+          {c === "All" ? site.allLabel || "All" : c}
         </button>
       ))}
       <div className="tiles">
@@ -338,13 +356,15 @@ function Gallery({ items, title }) {
               <p>{s.text}</p>
             </button>
             <Asset section={s} />
-            {s.button && <a href={safeLink(s.href)}>{s.button}</a>}
+            {s.kind === "Product" && !s.href
+              ? <a href={"/request-quote?service=" + encodeURIComponent(s.heading)}>{s.button || "Request a quote"}</a>
+              : s.button && <a href={safeLink(s.href)}>{s.button}</a>}
           </div>
         ))}
       </div>
       {list[idx] && (
         <div className="viewer" role="dialog">
-          <button onClick={() => open(-1)}>Close ×</button>
+          <button onClick={() => open(-1)}>{site.closeLabel || "Close ×"}</button>
           <button onClick={() => open((idx + list.length - 1) % list.length)}>←</button>
           <figure>
             {list[idx].image && <img src={list[idx].image} alt={list[idx].alt || list[idx].heading} />}
@@ -373,7 +393,18 @@ export function Store({ draft, previewPath = "/" }) {
   useEffect(() => {
     if (draft || !site) return;
     document.title = site.title;
-    document.querySelector('meta[name="description"]').content = site.description;
+    const setMeta = (selector, key, value) => {
+      let node = document.head.querySelector(selector);
+      if (!node) {
+        node = document.createElement("meta");
+        node.setAttribute(key, selector.includes("property=") ? selector.match(/property="([^"]+)/)[1] : selector.match(/name="([^"]+)/)[1]);
+        document.head.append(node);
+      }
+      node.content = value || "";
+    };
+    setMeta('meta[name="description"]', "name", site.description);
+    setMeta('meta[property="og:title"]', "property", site.title);
+    setMeta('meta[property="og:description"]', "property", site.description);
     if (site.favicon) {
       const icon = document.createElement("link");
       icon.rel = "icon";
@@ -387,8 +418,8 @@ export function Store({ draft, previewPath = "/" }) {
   const options = [
     ...new Set(
       live
-        .filter((s) => s.kind === "Services")
-        .flatMap((s) => s.text?.split("\n") || [])
+        .filter((s) => ["Services", "Product"].includes(s.kind))
+        .flatMap((s) => s.kind === "Product" ? [s.heading] : s.text?.split("\n") || [])
         .filter(Boolean),
     ),
   ];
@@ -403,14 +434,14 @@ export function Store({ draft, previewPath = "/" }) {
       className={"store " + site.effect + " " + site.mobile}
       style={{
         "--wine": site.color,
-        "--speed": Number(site.speed) + "ms",
+        "--speed": (Number(site.speed) || 600) + "ms",
         background: site.background,
         fontFamily: site.font,
       }}
     >
       <nav>
         <a href="/" className="brand">
-          {site.logo ? <img src={site.logo} alt={site.name} /> : site.name}
+          {site.logo ? <img style={{ height: Number(site.logoHeight) || 60, maxHeight: 180, objectFit: "contain" }} src={site.logo} alt={site.name} /> : site.name}
         </a>
         <button className="hamburger" onClick={() => toggle(!menu)}>
           {site.menuLabel || "Menu"}
@@ -437,37 +468,38 @@ export function Store({ draft, previewPath = "/" }) {
         {shown.map((s, i) => {
           const kind = s.kind,
             group = shown.filter((t) => t.kind === kind && t.group === s.group);
-          if (["Portfolio", "Clients", "Hero"].includes(kind) && group[0] !== s) return null;
+          if (["Portfolio", "Product", "Clients", "Hero"].includes(kind) && group[0] !== s) return null;
           const style = {
             gridColumn: "span " + Math.min(12, Math.max(1, parseInt(s.columns) || 12)),
             backgroundColor: s.background || undefined,
             color: s.foreground || undefined,
             fontFamily: s.font || undefined,
             textAlign: s.align || undefined,
-            paddingBlock: s.padding ? Math.min(240, Math.max(0, Number(s.padding))) + "px" : undefined,
+            "--section-padding": s.padding !== "" && s.padding != null ? Math.min(240, Math.max(0, Number(s.padding))) + "px" : undefined,
             "--wine": s.accent || site.color,
           };
-          if (kind === "Portfolio")
+          const anchor = s.anchor || kind;
+          if (kind === "Portfolio" || kind === "Product")
             return (
-              <div key={i} style={style}>
-                <Gallery items={group} title={site.portfolioTitle || "Portfolio"} />
+              <div key={i} id={anchor} style={style}>
+                <Gallery items={group} site={site} title={kind === "Product" ? site.productTitle || "Products" : site.portfolioTitle || "Portfolio"} />
               </div>
             );
           if (kind === "Hero")
             return (
-              <div key={i} style={style}>
+              <div key={i} id={anchor} style={style}>
                 <Hero items={group} options={options} />
               </div>
             );
           if (kind === "Clients")
             return (
-              <div key={i} style={style}>
-                <Clients items={group} title={site.clientTitle || "Our clients"} />
+              <div key={i} id={anchor} style={style}>
+                <Clients items={group} site={site} title={site.clientTitle || "Our clients"} />
               </div>
             );
           return (
             <section key={i} style={style} className={kind} id={s.anchor || kind}>
-              {kind === "Experience" ? <Experience heading={s.heading} /> : <h2>{s.heading}</h2>}
+              {kind === "Experience" ? <Experience heading={s.heading} duration={Number(s.duration) || 800} effect={site.effect} /> : <h2>{s.heading}</h2>}
               <Asset section={s} />
               {s.image && <img loading="lazy" src={s.image} alt={s.alt || s.heading} />}
               {kind === "Services" ? (
@@ -495,7 +527,7 @@ export function Store({ draft, previewPath = "/" }) {
                 <div>
                   {site.social && <a href={safeLink(site.social)}>{site.socialLabel || "Social ↗"}</a>}{" "}
                   <a href="/login">{site.employeeLogin || "Employee login"}</a> ·{" "}
-                  <a href="/store-admin/login">{site.websiteLogin || "Website admin"}</a>
+                  <a href="/login?portal=website">{site.websiteLogin || "Website admin"}</a>
                 </div>
               )}
             </section>
@@ -520,10 +552,11 @@ function Hero({ items, options }) {
     <section className="Hero">
       <div>
         <Asset section={s} />
+        {items[0].groupTitle && <small>{items[0].groupTitle}</small>}
         <h1>{s.heading}</h1>
         <p>{s.text}</p>
         {s.button && <a href={safeLink(s.href)}>{s.button}</a>}
-        {items.length > 1 && <button onClick={() => set((i + 1) % items.length)}>Next →</button>}
+        {items.length > 1 && <button onClick={() => set((i + 1) % items.length)}>{s.nextSlideLabel || "Next →"}</button>}
       </div>
       <Billboard s={s} options={options} />
     </section>
@@ -537,23 +570,27 @@ function Fields({ fields, value, set }) {
           {k}
           {["text", "navigation", "notes", "description"].includes(k) ? (
             <textarea
+              aria-label={k}
               rows="4"
               value={value[k] || ""}
               onChange={(e) => set({ ...value, [k]: e.target.value })}
             />
           ) : (
             <input
+              min={k === "logoHeight" ? 12 : ["duration", "speed"].includes(k) ? 1 : undefined}
+              max={k === "logoHeight" ? 180 : undefined}
               type={
                 {
+                  logoHeight: "number", duration: "number", speed: "number",
                   followUp: "date",
                   recceDate: "date",
                   password: "password",
                   email: "email",
                   color: "color",
-                  background: "color",
+                  background: k === "background" && value.sections ? "color" : "text",
                 }[k] || "text"
               }
-              value={value[k] ?? ""}
+              value={["followUp", "recceDate"].includes(k) ? value[k]?.slice(0, 10) || "" : value[k] ?? ""}
               onChange={(e) => set({ ...value, [k]: e.target.value })}
             />
           )}
@@ -563,6 +600,9 @@ function Fields({ fields, value, set }) {
   );
 }
 export function Enquiries({ website = false }) {
+  const apiClient = website ? websiteApi : erpApi;
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
   const [rows, list] = useState([]),
     [people, staff] = useState([]),
     [clients, companies] = useState([]),
@@ -584,32 +624,34 @@ export function Enquiries({ website = false }) {
         "Rejected",
         "Closed",
       ];
-  const load = () => api.get("/site/enquiries").then((r) => list(r.data));
+  const load = () => apiClient.get("/site/enquiries").then((r) => list(r.data));
   useEffect(() => {
-    load().catch((e) => fail(msg(e)));
+    load().catch((e) => fail(msg(e))).finally(() => setLoading(false));
     if (!website)
       for (const [key, set] of [
         ["employees", staff],
         ["clients", companies],
       ])
-        api
+        erpApi
           .get("/records/" + key + "?limit=100")
           .then(async (r) => {
             const data = r.data.data;
             for (let page = 2; page <= r.data.pagination.pages; page++)
-              data.push(...(await api.get("/records/" + key + "?limit=100&page=" + page)).data.data);
+              data.push(...(await apiClient.get("/records/" + key + "?limit=100&page=" + page)).data.data);
             set(data);
           })
           .catch((e) => fail(msg(e)));
+    // Refetch when the portal changes; the apiClient/load closures follow the portal.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [website]);
   async function save(row, convert) {
     wait(true);
     fail("");
     try {
       const url = "/site/enquiries/" + row._id;
-      if (convert === "estimate") await api.post(url + "/estimate", { rate: row.rate });
-      else if (convert) await api.post(url + "/convert", { client: row.client });
-      else await api.put(url, row);
+      if (convert === "estimate") await apiClient.post(url + "/estimate", { rate: row.rate });
+      else if (convert) await apiClient.post(url + "/convert", { client: row.client });
+      else await apiClient.put(url, row);
       await load();
     } catch (e) {
       fail(msg(e));
@@ -617,11 +659,14 @@ export function Enquiries({ website = false }) {
       wait(false);
     }
   }
-  const shown = rows.filter((r) => !status || r.status === status);
+  const shown = rows.filter((r) => (!status || r.status === status) &&
+    [r.customer, r.company, r.mobile, r.service, r.outlet, r.city].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <section className="agency">
       <h2>Website enquiries · {shown.length}</h2>
-      <select value={status} onChange={(e) => filter(e.target.value)}>
+      <input type="search" aria-label="Search enquiries" placeholder="Customer, phone or outlet" value={search} onChange={e => setSearch(e.target.value)} />
+      {loading ? <p>Loading enquiries…</p> : !error && !shown.length && <p>No matching enquiries.</p>}
+      <select aria-label="Enquiry status" value={status} onChange={(e) => filter(e.target.value)}>
         <option value="">All statuses</option>
         {[...stages, "Converted"].map((k) => (
           <option key={k}>{k}</option>
@@ -733,8 +778,7 @@ export function Enquiries({ website = false }) {
 }
 const empty = { status: "active", websitePermissions: [] };
 export function Admin() {
-  const { user, websiteUser, logout } = useAuth(),
-    portalUser = user || websiteUser,
+  const { websiteUser: portalUser, logout } = useAuth(),
     superuser = portalUser?.role === "super_admin",
     can = (k) => superuser || portalUser?.websitePermissions?.includes(k);
   const [versions, setVersions] = useState([]),
@@ -748,9 +792,9 @@ export function Admin() {
     [section, pick] = useState(0),
     drag = useRef();
   const tabs = [
-    ...(can("content") ? ["Builder", "Media", "Import PowerPoint", "Preview", "History"] : []),
+    ...(can("content") ? ["Builder", "Products", "Media", "Import PowerPoint", "Preview", "History"] : can("media") ? ["Media"] : []),
     ...(can("enquiries") ? ["Enquiries"] : []),
-    ...(superuser ? ["Accounts"] : []),
+    ...(can("content") ? ["Accounts"] : []),
   ];
   const [tab, show] = useState(tabs[0]);
   const contentAccess = can("content");
@@ -760,7 +804,7 @@ export function Admin() {
   async function historyPage(older) {
     try {
       const pages = (
-        await api.get("/site/versions", { params: { before: older ? versions.at(-1)?._id : undefined } })
+        await websiteApi.get("/site/versions", { params: { before: older ? versions.at(-1)?._id : undefined } })
       ).data;
       setVersions(older ? [...versions, ...pages] : pages);
       hasMore(pages.length === 20);
@@ -773,18 +817,18 @@ export function Admin() {
     let active = true;
     async function load() {
       if (contentAccess) {
-        const pages = (await api.get("/site/versions")).data;
+        const pages = (await websiteApi.get("/site/versions")).data;
         if (!active) return;
         setVersions(pages);
         mark(pages[0]?._id || "initial");
         hasMore(pages.length === 20);
         if (pages[0]) change(pages[0].content);
-        api
+        websiteApi
           .get("/site/history")
           .then((r) => logs(r.data))
           .catch(() => say("Activity history unavailable."));
       }
-      if (superuser) accounts((await api.get("/site/admins")).data);
+
     }
     Promise.resolve()
       .then(load)
@@ -792,7 +836,15 @@ export function Admin() {
     return () => {
       active = false;
     };
-  }, [contentAccess, superuser]);
+  }, [contentAccess]);
+  useEffect(() => {
+    if (tab !== "Accounts") return;
+    const controller = new AbortController();
+    websiteApi.get("/site/admins", { signal: controller.signal })
+      .then(({ data }) => accounts(data))
+      .catch((e) => { if (!controller.signal.aborted) say(msg(e)); });
+    return () => controller.abort();
+  }, [tab]);
   async function save(published) {
     wait(true);
     try {
@@ -801,14 +853,14 @@ export function Admin() {
           if (admin.password.length < 12) throw new Error("Password must contain at least 12 characters");
           if (admin.password !== admin.confirmPassword) throw new Error("Password and confirmation do not match");
         }
-        await api.post("/site/admins", admin);
+        await websiteApi.post("/site/admins", admin);
         edit(empty);
-        accounts((await api.get("/site/admins")).data);
+        accounts((await websiteApi.get("/site/admins")).data);
       } else {
-        const { data } = await api.post("/site/versions", { content: site, published, baseVersion: base });
+        const { data } = await websiteApi.post("/site/versions", { content: site, published, baseVersion: base });
         mark(data._id);
         setVersions((old) => [data, ...old]);
-        api
+        websiteApi
           .get("/site/history")
           .then((r) => logs(r.data))
           .catch(() => say("Saved. Activity history unavailable."));
@@ -826,6 +878,7 @@ export function Admin() {
     change({ ...site, sections: sections.map((s, i) => (i === section ? v : s)) });
   }
   function move(from, to) {
+    if (!sections[from] || !sections[to]) return;
     const list = [...sections];
     list.splice(to, 0, list.splice(from, 1)[0]);
     change({ ...site, sections: list });
@@ -870,11 +923,15 @@ export function Admin() {
     );
   return (
     <div className="agency centre">
-      <h2>Website Management Centre</h2>
+      <header className="centre-heading">
+        <span>LIMELIGHT / WEBSITE</span>
+        <h2>Website Management Centre</h2>
+        <a href="/" target="_blank" rel="noreferrer">View live website ↗</a>
+      </header>
       <p>
         {portalUser.name} · {sections.length} sections · {versions.length} recent versions
       </p>
-      <div className="tools">
+      <div className="tools centre-tabs">
         {tabs.map((k) => (
           <button
             key={k}
@@ -890,7 +947,7 @@ export function Admin() {
         {superuser && <a href="/erp">ERP ↗</a>}
         <button onClick={() => logout(true)}>Sign out</button>
       </div>
-      {can("content") && ["Builder", "Preview", "History"].includes(tab) && (
+      {can("content") && ["Builder", "Products", "Preview", "History"].includes(tab) && (
         <div className="tools">
           <button disabled={busy || !base} onClick={() => save(false)}>
             Save draft
@@ -909,19 +966,53 @@ export function Admin() {
           {(path) => <Store key={path} draft={site} previewPath={path} />}
         </Preview>
       )}
+      {tab === "Products" && (
+        <article>
+          <h3>Products and categories</h3>
+          <p>Products appear on the homepage and Services page. Edit a product to add media or change its visibility.</p>
+          <form className="tools" onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            const heading = form.get("product").trim(), category = form.get("category").trim();
+            if (!heading || !category || category === "All") return say("Enter a product and a category other than All.");
+            if (sections.some((s) => s.kind === "Product" && s.heading.toLowerCase() === heading.toLowerCase()))
+              return say("A product with this name already exists.");
+            say("");
+            append({ kind: "Product", heading, category });
+          }}>
+            <label>Product name<input required name="product" maxLength={120} /></label>
+            <label>Category<input required name="category" list="categories" maxLength={80} /></label>
+            <datalist id="categories">
+              {[...new Set(sections.filter(s => s.kind === "Product").map(s => s.category))].map(c => <option key={c} value={c} />)}
+            </datalist>
+            <button>Add product</button>
+          </form>
+          {sections.map((s, i) => s.kind === "Product" && (
+            <p key={i}>{s.category} · {s.heading} {s.disabled && "(hidden)"}
+              <button onClick={() => { pick(i); show("Builder"); }}>Edit product</button>
+            </p>
+          ))}
+        </article>
+      )}
       {tab === "Builder" && (
         <>
           <details>
             <summary>Brand, navigation, SEO, contact & motion</summary>
             <Fields
-              fields={Object.keys(initial).filter((k) => !["sections", "logo", "favicon"].includes(k))}
+              fields={Object.keys(initial).filter((k) => !["sections", "logo", "favicon", "effect", "mobile"].includes(k))}
               value={site}
               set={change}
             />
-            <p>
-              Use one label and path per line. Motion options are rise or none. Speed uses milliseconds.
-              Mobile options are stack or compact.
-            </p>
+            <div className="tools">
+              <label>Animation<select aria-label="Animation" value={site.effect || "none"} onChange={e => change({ ...site, effect: e.target.value })}>
+                <option value="rise">Rise on scroll</option><option value="none">No motion</option>
+              </select></label>
+              <label>Mobile layout<select value={site.mobile || "stack"} onChange={e => change({ ...site, mobile: e.target.value })}>
+                <option value="stack">Stack</option><option value="compact">Compact</option>
+              </select></label>
+              <button onClick={() => show("Media")}>Choose logo or favicon</button>
+            </div>
+            <p>Use one label and path per line. Speed controls tile transitions in milliseconds. Logo height uses pixels.</p>
             <label>
               Page navigation
               <select value={navPage} onChange={(e) => setNav(e.target.value)}>
@@ -931,6 +1022,7 @@ export function Admin() {
               </select>
             </label>
             <textarea
+              aria-label="Page navigation links"
               value={site["navigation" + navPage] ?? site.navigation}
               onChange={(e) => change({ ...site, ["navigation" + navPage]: e.target.value })}
             />
@@ -951,6 +1043,7 @@ export function Admin() {
               />
               Hide floating enquiry
             </label>
+            {site.logo && <img src={site.logo} height={Number(site.logoHeight) || 60} alt="Current company logo" />}
             {["logo", "favicon"].map(
               (k) =>
                 site[k] && (
@@ -962,10 +1055,11 @@ export function Admin() {
           </details>
           <div className="builder">
             <article>
-              <h3>Homepage</h3>
+              <h3>Page sections</h3>
               {sections.map((s, i) => (
                 <button
                   key={i}
+                  title={s.heading}
                   draggable
                   onDragStart={() => (drag.current = i)}
                   onDragOver={(e) => e.preventDefault()}
@@ -980,7 +1074,7 @@ export function Admin() {
             </article>
             {active && (
               <article>
-                <select value={active.kind} onChange={(e) => update({ ...active, kind: e.target.value })}>
+                <select aria-label="Section type" value={active.kind} onChange={(e) => update({ ...active, kind: e.target.value })}>
                   {kinds.map((k) => (
                     <option key={k}>{k}</option>
                   ))}
@@ -988,7 +1082,11 @@ export function Admin() {
                 <button onClick={() => update({ ...active, disabled: !active.disabled })}>
                   {active.disabled ? "Enable" : "Disable"}
                 </button>
-                <button onClick={() => append({ ...active })}>Duplicate</button>
+                <button onClick={() => append({
+                  ...active,
+                  anchor: "",
+                  ...(active.kind === "Product" ? { heading: active.heading + " (copy)" } : {}),
+                })}>Duplicate</button>
                 <button
                   onClick={() => {
                     change({ ...site, sections: sections.filter((_, i) => i !== section) });
@@ -997,10 +1095,10 @@ export function Admin() {
                 >
                   Delete
                 </button>
-                <button disabled={!section} onClick={() => move(section, section - 1)}>
+                <button aria-label="Move section up" disabled={!section} onClick={() => move(section, section - 1)}>
                   ↑
                 </button>
-                <button disabled={section === sections.length - 1} onClick={() => move(section, section + 1)}>
+                <button aria-label="Move section down" disabled={section === sections.length - 1} onClick={() => move(section, section + 1)}>
                   ↓
                 </button>
                 <Fields
@@ -1009,15 +1107,19 @@ export function Admin() {
                     "text",
                     "button",
                     "href",
-                    "alt",
-                    "category",
-                    ...(active.kind === "Hero" ? ["position", "scale", "rotation"] : []),
+                    ...(active.image ? ["alt"] : []),
+                    ...(active.document ? ["documentLabel"] : []),
+                    ...(["Portfolio", "Product"].includes(active.kind) ? ["category"] : []),
+                    ...(active.kind === "Clients" ? ["logoHeight"] : []),
+                    ...(active.kind === "Experience" ? ["duration"] : []),
+                    ...(active.kind === "Hero" ? ["position", "scale", "rotation", "billboardLabel", "nextServiceLabel", "nextSlideLabel"] : []),
                   ]}
                   value={active}
                   set={update}
                 />
                 <details>
                   <summary>Layout, page and colours</summary>
+                  <p>Enter colours as hex values, padding in pixels and an anchor without #. Link to the anchor with # followed by its name.</p>
                   <label>
                     Show on
                     <select
@@ -1051,7 +1153,7 @@ export function Admin() {
                       "align",
                       "padding",
                       "anchor",
-                      ...(["Portfolio", "Hero", "Clients"].includes(active.kind)
+                      ...(["Portfolio", "Product", "Hero", "Clients"].includes(active.kind)
                         ? ["group", "groupTitle"]
                         : []),
                     ]}
@@ -1068,7 +1170,7 @@ export function Admin() {
                     <summary>Quotation form labels</summary>
                     <Fields
                       fields={[
-                        "submitLabel",
+                        "submitLabel", "chooseLabel", "areaLabel",
                         ..."customer company mobile email service state city location outlet width height quantity expected description file"
                           .split(" ")
                           .map((k) => "label_" + k),
@@ -1079,6 +1181,8 @@ export function Admin() {
                   </details>
                 )}
                 {active.kind === "Services" && <p>One service per line</p>}
+                {active.kind === "Experience" && <p>Use a number with an optional + to animate the counter. Duration is in milliseconds.</p>}
+                {active.kind === "Hero" && <p>Position uses percent, rotation uses degrees and a scale of 1 is full size. Duplicate this section to add a slide.</p>}
                 {["video", "document"].map(
                   (k) =>
                     active[k] && (
@@ -1099,8 +1203,10 @@ export function Admin() {
           </div>
         </>
       )}
+      <React.Suspense fallback={<p>Loading media tools…</p>}>
       {tab === "Media" && (
         <Library
+          editable={contentAccess}
           inUse={inUse}
           replaceAsset={replaceAsset}
           choose={choose}
@@ -1113,6 +1219,7 @@ export function Admin() {
           <Importer upload={can("media")} append={append} />
         </div>
       )}
+      </React.Suspense>
       {tab === "History" && (
         <>
           <button onClick={() => historyPage(false)}>Refresh history and retain editor</button>
@@ -1144,7 +1251,7 @@ export function Admin() {
         <>
           <button onClick={() => edit(empty)}>New administrator</button>
           {admins.map((a) => (
-            <button key={a._id} onClick={() => edit(a)}>
+            <button key={a._id} disabled={!a.websitePermissions.every(can)} onClick={() => edit(a)}>
               {a.name} · {a.status}
             </button>
           ))}
@@ -1189,6 +1296,7 @@ export function Admin() {
             <label key={k}>
               <input
                 type="checkbox"
+                disabled={!can(k)}
                 checked={admin.websitePermissions.includes(k)}
                 onChange={(e) =>
                   edit({

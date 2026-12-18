@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Bell, CheckCheck, RefreshCw } from "lucide-react";
 import { io } from "socket.io-client";
 import { useNavigate } from "react-router-dom";
-import api from "../../services/api";
+import { erpApi as api } from "../../services/api";
 import { useAuth } from "../../context/session";
 import "./ModulePage.css";
 

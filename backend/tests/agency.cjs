@@ -42,6 +42,11 @@ async function test() {
     websitePermissions: ["content", "publish", "media"],
   });
   const web = await login("website_admin", true);
+  const websiteSuper = await login("super_admin", true);
+  await call("auth/users/" + new m.Types.ObjectId() + "/password", websiteSuper, {}, "PATCH", 403);
+  await call("site/admins", web, {
+    name: "Forbidden", email: "forbidden@test.invalid", password, status: "active", websitePermissions: ["enquiries"]
+  }, "POST", 403);
   const office = await login("office_admin"),
     godown = await login("godown_admin");
   for (const token of [office, godown, emp]) await call("site/versions", token, null, "GET", 403);
@@ -50,13 +55,12 @@ async function test() {
     " ",
   ))
     await call("records/" + module, web, null, "GET", 403);
-  for (const url of [
-    "notifications",
-    "records/audit-logs",
-    "site/admins",
-    "work-images/" + new m.Types.ObjectId(),
-  ])
+  // website_admin may manage website accounts (/site/admins) because that is a
+  // website-scoped capability, but must NOT access ERP resources.
+  for (const url of ["notifications", "records/audit-logs", "work-images/" + new m.Types.ObjectId()])
     await call(url, web, null, "GET", 403);
+  await call("site/admins", web, null, "GET", 200); // website admin with content manages website accounts
+  await call("site/admins", office, null, "GET", 403); // office admin cannot manage accounts
   await call("auth/login", null, { email: "website_admin@test.invalid", password }, "POST", 403);
   const io = require("../../frontend/node_modules/socket.io-client").io;
   const rejected = io(base, {
@@ -146,6 +150,14 @@ async function test() {
   });
   assert.equal((await call("site")).logo, second.url);
   assert.equal((await call("site")).sections.length, 0);
+  await call("site/admins",admin,{name:"Content only",email:"content-only@test.invalid",password,status:"active",websitePermissions:["content"]});
+  const contentOnly=await login("content-only",true);
+  await call("site/versions",contentOnly,null,"GET",200);
+  await call("site/history",contentOnly,null,"GET",200);
+  await call("site/versions",contentOnly,{published:true,content},"POST",403);
+  await call("site/media/"+first._id,contentOnly,{archived:true},"PUT",403);
+  await call("site/admins",contentOnly,null,"GET",200);
+  await call("site/admins",contentOnly,{name:"Escalation",email:"escalate@test.invalid",password,status:"active",websitePermissions:["content","publish"]},"POST",403);
   console.log("Library, logo replacement, portfolio, deletion guard with storage stub OK");
   console.log("Authentication, website restrictions and draft isolation OK");
   const employee = (await User.findOne({ role: "employee" })).id;
@@ -161,6 +173,13 @@ async function test() {
     assignedEmployee: employee,
   });
   const other = await create("outlets", { client, name: "Other site", project, location });
+  const foreignClient = await create("clients", { companyName: "Different client" });
+  const foreignOutlet = await create("outlets", { client: foreignClient, name: "Foreign site" });
+  await call("records/projects/" + project, admin, { outlets: [outlet, other] }, "PUT");
+  await call("records/projects/" + project, admin, { outlets: [outlet, foreignOutlet] }, "PUT", 400);
+  const linkedProject = (await call("records/projects?search=Test%20project", admin)).data[0];
+  assert.equal(linkedProject.outletCount, 2);
+  assert.deepEqual(new Set(linkedProject.outletNames), new Set(["First site", "Other site"]));
   await create("work-orders", {
     client,
     project,
@@ -237,6 +256,31 @@ async function test() {
   await call("field/" + other, admin, { revision: 1, status: "draft", rows: [] }, "PUT");
   await call("field/" + third, admin, { revision: 1, status: "draft", rows: [] }, "PUT");
   assert.equal((await read()).projects[0].total, "118.00");
+  const acceptClient=await create("clients",{companyName:"Acceptance client"});
+  const acceptProject=await create("projects",{client:acceptClient,name:"Acceptance project"});
+  const outletA=await create("outlets",{client:acceptClient,project:acceptProject,name:"Outlet A"});
+  const outletB=await create("outlets",{client:acceptClient,project:acceptProject,name:"Outlet B"});
+  await call("records/projects/"+acceptProject,admin,{outlets:[outletA,outletB]},"PUT");
+  const measurementsA=[{name:"Front",width:10,height:5},{name:"Side",width:8,height:4}];
+  const measurementsB=[{name:"Front",width:12,height:6},{name:"Board",width:5,height:3}];
+  assert.equal((await call("field/"+outletA,admin,{rows:measurementsA,status:"draft",revision:0},"PUT")).total,"82.00");
+  assert.equal((await call("field/"+outletB,admin,{rows:measurementsB,status:"draft",revision:0},"PUT")).total,"87.00");
+  const projectSummary=()=>call("records/projects?search=Acceptance%20project",admin);
+  assert.equal((await projectSummary()).data[0].totalMeasuredSqFt,169);
+  const savedA=(await call("field?site="+outletA,admin)).sites[0];
+  assert.equal(savedA.total,"82.00"); assert.equal(savedA.measurements.length,2);
+  assert.equal((await call("field?site="+outletB,admin)).sites[0].total,"87.00");
+  const editedA=savedA.measurements.map((r)=>({...r.toObject?.()||r,width:r.name==="Front"?11:r.width}));
+  assert.equal((await call("field/"+outletA,admin,{rows:editedA,status:"draft",revision:1},"PUT")).total,"87.00");
+  assert.equal((await projectSummary()).data[0].totalMeasuredSqFt,174);
+  const afterEdit=(await call("field?site="+outletA,admin)).sites[0].measurements;
+  assert.equal((await call("field/"+outletA,admin,{rows:[afterEdit[0]],status:"draft",revision:2},"PUT")).total,"55.00");
+  assert.equal((await projectSummary()).data[0].totalMeasuredSqFt,142);
+  await call("field/"+outletB,emp,{rows:[],status:"draft",revision:1},"PUT",404);
+  const foreignProject=await create("projects",{client:foreignClient,name:"Foreign project"});
+  await call("records/projects/"+foreignProject,admin,{outlets:[outletA]},"PUT",400);
+  assert.equal((await call("field?site="+outletB,admin)).sites[0].measurements.length,2);
+  console.log("Two-outlet Recce isolation, persistence, CRUD totals, cross-client and employee authorization OK");
   console.log(
     "Relationships, search, assignments, validation, totals, stale writes, edits, deletes, invoice and quote OK",
   );
@@ -244,19 +288,34 @@ async function test() {
   await require("events").once(socket, "connect");
   const received = require("events").once(socket, "notification:new", { signal: AbortSignal.timeout(3500) });
   await call("site/enquiries", null, {
+    submissionId: "f".repeat(32),
     customer: "Customer",
     mobile: "1234567890",
     service: "Retail",
     outlet: "New outlet",
   });
   assert.equal((await received)[0].link, "/enquiries");
+  await call("site/enquiries", null, {
+    submissionId: "f".repeat(32), customer: "Customer", mobile: "1234567890", service: "Retail", outlet: "New outlet"
+  });
+  assert.equal((await call("site/enquiries", admin)).length, 1);
   socket.close();
   const lead = (await call("site/enquiries", admin))[0],
     path = "site/enquiries/" + lead._id;
   await call(path + "/estimate", admin, { rate: "100" });
   assert.equal((await call("site/enquiries", admin))[0].estimates[0].amount, "100.00");
   await call(path, admin, { status: "Approved" }, "PUT");
+  await call(path + "/convert", websiteSuper, { client }, "POST", 403);
+  await call(path + "/estimate", websiteSuper, { rate: "1" }, "POST", 403);
   await call(path + "/convert", admin, { client });
+  const converted = (await call("site/enquiries", admin))[0];
+  assert.equal(converted.client, client);
+  const linked = await m.model("Outlet").findById(lead._id);
+  assert.equal(String(linked.project), converted.project);
+  assert.equal(String(linked.workOrder), converted.order);
+  assert.equal(String((await m.model("WorkOrder").findById(converted.order)).outlet), lead._id);
+  assert.equal(String((await m.model("Project").findById(converted.project)).enquiry), lead._id);
+  await call("field/" + lead._id, emp, { rows, revision: 0, status: "draft" }, "PUT", 404);
   await call(path + "/convert", admin, { client }, "POST", 409);
   console.log("Enquiry, socket delivery and conversion OK");
   const supplier = await create("suppliers", { name: "Supply" });
@@ -288,6 +347,10 @@ async function test() {
   await call("records/payments", admin, { invoice, amount: 100, method: "cash" });
   assert.equal((await call("records/invoices", admin)).data[0].outstandingAmount, 5800);
   assert((await call("records/cash-transactions", admin)).data.length >= 2);
+  for (const resource of ["attendance", "payroll", "leave-requests"])
+    assert((await call("records/" + resource + "?search=employee", emp)).data.length);
+  assert((await call("records/stock-transactions?search=Sheet", godown)).data.length);
+  assert.equal((await call("records/clients?status=inactive", admin)).data.length, 0);
   for (const kind of ["work-orders", "attendance", "inventory", "cash-flow", "payroll", "invoices"])
     assert((await call("reports?kind=" + kind, admin)).data.length);
   assert((await call("records/audit-logs", admin)).data.length);
@@ -297,7 +360,7 @@ async function test() {
     "Inventory, purchasing, attendance, leave, payroll, payments, cash flow, reports, audit and notifications OK",
   );
   const stats = (await call("records/dashboard/stats", admin)).data.counts;
-  assert.equal(stats.find((c) => c.module === "recce").total, "118.00");
+  assert.equal(stats.find((c) => c.module === "recce").total, "260.00");
   for (const key of [
     "employees",
     "attendance",
@@ -428,6 +491,28 @@ async function test() {
     await page.getByRole("button", { name: "History", exact: true }).click();
     await page.getByRole("button", { name: "Compare with editor" }).nth(1).click();
     await page.getByText("Live heading", { exact: true }).waitFor();
+    const button = (name) => page.getByRole("button", { name, exact: true }).first();
+    await button("Products").click();
+    await page.fill("input[name=product]", "LED display");
+    await page.fill("input[name=category]", "Displays");
+    await button("Add product").click();
+    await button("Save draft").click();
+    await page.getByText("Saved", { exact: true }).waitFor();
+    assert(!(await call("site")).sections.some(s => s.kind === "Product"));
+    await button("Publish").click();
+    await page.getByText("Published", { exact: true }).waitFor();
+    await go("/services");
+    await button("Displays").click();
+    await page.getByText("Request a quote", { exact: true }).click();
+    await page.locator("select[name=service]").waitFor();
+    assert.equal(await page.inputValue("select[name=service]"), "LED display");
+    await go("/store-admin");
+    await button("History").click();
+    await page.getByRole("button", { name: "Restore in editor" }).nth(2).click();
+    await button("Publish").click();
+    await page.getByText("Published", { exact: true }).waitFor();
+    assert(!(await call("site")).sections.some(s => s.kind === "Product"));
+    console.log("Product draft, category, publishing, quote and restoration OK");
     await page.evaluate(() => localStorage.clear());
     await go("/login");
     await page.fill("input[name=email]", "super_admin@test.invalid");
@@ -444,6 +529,7 @@ async function test() {
       await page.locator(".erp-content").waitFor();
       await page.waitForLoadState("networkidle");
       assert.equal(await page.locator(".module-error").count(), 0, route);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), route + " overflow");
     }
     await page.getByText("First site", { exact: false }).first().waitFor();
     console.log("19 ERP module screens, enquiry inbox and responsive previews OK");
@@ -478,6 +564,18 @@ async function test() {
     await page.getByText("UI Project", { exact: true }).waitFor();
     const site = (await read()).sites.find((s) => s.name === "UI Site");
     assert(site);
+    const uiOutletA=await create("outlets",{client,name:"Multi UI Outlet A",location});
+    const uiOutletB=await create("outlets",{client,name:"Multi UI Outlet B",location});
+    await page.locator(".module-button-primary").first().click();
+    await field("Client").locator("select").selectOption(client);
+    await field("Project name").locator("input").fill("Multi Outlet UI Project");
+    await field("Locations").locator("select").selectOption(location);
+    await field("Linked outlets").locator("select").selectOption([uiOutletA,uiOutletB]);
+    await page.getByText("Save record",{exact:true}).click();
+    await page.getByText("Multi Outlet UI Project",{exact:true}).waitFor();
+    const uiProject=(await call("records/projects?search=Multi%20Outlet%20UI%20Project",admin)).data[0];
+    assert.equal(uiProject.outletCount,2);
+    assert.deepEqual(new Set(uiProject.outletNames),new Set(["Multi UI Outlet A","Multi UI Outlet B"]));
     await go("/work-orders");
     await page.locator(".module-button-primary").first().click();
     await field("Corporate client").locator("select").selectOption(client);
@@ -492,11 +590,23 @@ async function test() {
     assert.equal((await call("records/projects?search=UI%20Site", admin)).data[0].outletNames[0], "UI Site");
     assert((await call("reports?kind=work-orders", admin)).data.some((r) => r.outlet === "UI Site"));
     await go("/recce?site=" + outlet);
+    for(const tab of ["Outlet Overview","Recce Measurements","Linked Project","Activity History"]){
+      await page.getByRole("button",{name:tab,exact:true}).click();
+      await page.getByRole("button",{name:tab,exact:true}).waitFor();
+    }
+    await page.getByRole("button",{name:"Recce Measurements",exact:true}).click();
     await page.getByText(/Grand total · 180/).waitFor();
     const excel = page.waitForEvent("download");
     await page.getByText("Excel", { exact: true }).click();
     const xlsx = require("fs").readFileSync(await (await excel).path());
     assert(require("../../frontend/node_modules/fflate").unzipSync(xlsx)["xl/sheet.xml"]);
+    for (const [token, title] of [[office, "Office Overview"], [godown, "Godown Overview"], [emp, "My Overview"]]) {
+      await page.evaluate((token) => localStorage.setItem("limelight_token", token), token);
+      await go("/erp");
+      await page.getByText(title, { exact: true }).first().waitFor();
+      await page.waitForLoadState("networkidle");
+      assert.equal(await page.locator(".module-error").count(), 0);
+    }
     assert.deepEqual(errors, []);
     const account = (await call("site/admins", admin))[0];
     await call("site/admins", admin, { ...account, status: "inactive" });

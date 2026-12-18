@@ -51,7 +51,8 @@ exports.protect = async (req, res, next) => {
       });
     }
 
-    if(user.role==="website_admin" && !isSiteRoute && !(isAuthRoute&&["/me","/change-password"].includes(req.path)))return res.sendStatus(403)
+    if((decoded.portal === "website" || user.role==="website_admin") && !isSiteRoute && !(isAuthRoute&&["/me","/change-password"].includes(req.path)))return res.sendStatus(403)
+    req.portal = decoded.portal;
     req.user = user;
 
     next();

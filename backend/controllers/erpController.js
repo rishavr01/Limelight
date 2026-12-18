@@ -20,7 +20,7 @@ const AuditLog = require("../models/AuditLog");
 const Project=require('../models/Project')
 const {validate}=require('../utils/relationships')
 const resources = {
- projects:{model:Project,searchable:["name"],editable:["name","client","locations"],read:["super_admin","office_admin"],write:["super_admin","office_admin"]},
+ projects:{model:Project,searchable:["name"],editable:["name","client","locations","outlets"],read:["super_admin","office_admin"],write:["super_admin","office_admin"]},
   employees: { model: User, searchable: ["name", "email", "employeeId", "department"], editable: ["name", "email", "phone", "role", "department", "designation", "address", "joiningDate", "salaryType", "salary", "assignedAdmin", "status", "employeeId"], read: ["super_admin", "office_admin", "godown_admin"], write: ["super_admin", "office_admin"] },
   attendance: { model: Attendance, searchable: ["remarks"], editable: ["date", "checkIn", "checkOut", "status", "remarks"], read: ["super_admin", "office_admin", "godown_admin", "employee"], write: ["super_admin", "office_admin", "godown_admin", "employee"] },
   clients: { model: Client, searchable: ["companyName", "clientId", "contactPerson", "email"], editable: ["companyName", "clientId", "contactPerson", "phone", "email", "gstNumber", "billingAddress", "state", "city", "status"], read: ["super_admin", "office_admin"], write: ["super_admin", "office_admin"] },
@@ -113,6 +113,14 @@ exports.list = async (req, res, next) => {
     if (req.query.search) {
       const expression = new RegExp(escapeRegex(String(req.query.search).slice(0, 100)), "i");
       filter.$or = config.searchable.map((field) => ({ [field]: expression }));
+      if (["attendance", "payroll", "leave-requests"].includes(resource)) {
+        const employees = await User.find({ role: "employee", $or: [{ name: expression }, { employeeId: expression }] }).distinct("_id");
+        filter.$or.push({ employee: { $in: employees } });
+      }
+      if (resource === "stock-transactions") {
+        const items = await InventoryItem.find({ $or: [{ name: expression }, { sku: expression }] }).distinct("_id");
+        filter.$or.push({ item: { $in: items } });
+      }
     }
     if(resource==="projects"&&req.query.search)filter.$or.push({_id:{$in:await Outlet.find({name:filter.$or[0].name}).distinct("project")}})
     if(resource==="work-orders"&&req.query.search) filter.$or.push({"outlets.name":filter.$or[0].projectName},{outlet:{$in:await Outlet.find({name:filter.$or[0].projectName}).distinct("_id")}})
@@ -135,7 +143,7 @@ exports.list = async (req, res, next) => {
     if(resource==="work-orders"&&["employee","godown_admin"].includes(req.user.role))query=query.select("-budget")
     if (resource === "employees" && req.user.role === "godown_admin") query = query.select("name employeeId department designation phone status profileImage");
     if (resource === "work-orders") query = query.populate("project","name").populate("location","name").populate("client", "companyName clientId").populate("assignedEmployees", "name employeeId");
-    if(resource==="projects")query=query.populate("client","companyName").populate("locations","name")
+    if(resource==="projects")query=query.populate("client","companyName").populate("locations","name").populate("outlets","name outletId project recceStatus measurements")
     if(resource==="work-orders")query=query.populate("outlet","name outletId")
     if(resource==="outlets")query=query.populate("project","name").populate("location","name")
     if (resource === "inventory") query = query.populate("supplier", "name");
@@ -150,11 +158,13 @@ exports.list = async (req, res, next) => {
     if (resource === "payroll" || resource === "leave-requests") query = query.populate("employee", "name employeeId department");
     const [data, total] = await Promise.all([query, config.model.countDocuments(filter)]);
     if(resource==="projects"||resource==="work-orders"){
+      const {area}=await import("../utils/area.mjs");
       const key=resource==="projects"?"project":"workOrder"
-      const linked=await Outlet.find({[key]:{$in:data.map(row=>row._id)}}).select("name "+key).lean()
+      const linked=await Outlet.find({[key]:{$in:data.map(row=>row._id)}}).select("name "+key+" recceStatus measurements").lean()
       data.forEach((row,i)=>{
-        const names=linked.filter(o=>row._id.equals(o[key])).map(o=>o.name)
-        data[i]={...row.toObject(),outletNames:names}
+        const outlets=linked.filter(o=>row._id.equals(o[key]));
+        const names=outlets.map(o=>o.name)
+        data[i]={...row.toObject(),outletNames:names,outletCount:outlets.length,recceByOutlet:outlets.map(o=>({name:o.name,status:o.recceStatus||"draft",total:area(o.measurements||[])})),totalMeasuredSqFt:outlets.reduce((n,o)=>n+Number(area(o.measurements||[])),0)}
       })
     }
     res.json({ success: true, data, pagination: { total, page, limit, pages: Math.ceil(total / limit) } });
@@ -234,8 +244,14 @@ exports.create = async (req, res, next) => {
     }
     if(resource==="outlets")input.history=[{by:req.user.name,at:new Date(),action:"Outlet created"}]
     if(resource==="projects")input.createdBy=id(req.user)
+    if(resource==="projects"&&input.outlets){
+      const outletIds=[...new Set(input.outlets.map(String))];
+      if(outletIds.length!==input.outlets.length||await Outlet.countDocuments({_id:{$in:outletIds},client:input.client})!==outletIds.length)return res.status(400).json({success:false,message:"Select outlets belonging to this client"});
+      input.outlets=outletIds;
+    }
     await validate(resource,input,null,req.user)
     const record = await config.model.create(input);
+    if(resource==="projects"&&record.outlets?.length)await Outlet.updateMany({_id:{$in:record.outlets}},{$set:{project:record._id}});
     if (resource === "inventory" && Number(record.quantity) > 0) {
       await StockTransaction.create({ item: record._id, kind: "inward", quantity: record.quantity, note: "Opening stock", createdBy: id(req.user) });
     }
@@ -269,6 +285,11 @@ exports.update = async (req, res, next) => {
     if (resource === "inventory" && req.body.quantity !== undefined) return res.status(400).json({ success: false, message: "Use a stock movement to change inventory quantity" });
     if(resource==="employees"&&req.body.role==="website_admin")return res.sendStatus(403)
     const changes = Object.fromEntries(config.editable.filter((key) => req.body[key] !== undefined).map((key) => [key, req.body[key]]));
+    if(resource==="projects"&&changes.outlets){
+      const outletIds=[...new Set(changes.outlets.map(String))];
+      if(outletIds.length!==changes.outlets.length||await Outlet.countDocuments({_id:{$in:outletIds},client:changes.client||record.client})!==outletIds.length)return res.status(400).json({success:false,message:"Select outlets belonging to this client"});
+      changes.outlets=outletIds;
+    }
     if (resource === "employees" && req.user.role !== "super_admin") delete changes.assignedAdmin;
     if (resource === "employees" && changes.role && req.user.role === "office_admin" && changes.role !== "employee") return res.status(403).json({ success: false, message: "Office admins can only manage employee accounts" });
     if (resource === "employees" && changes.role === "super_admin" && req.user.role !== "super_admin") return res.status(403).json({ success: false, message: "Only a superadmin can assign the superadmin role" });
@@ -291,12 +312,16 @@ exports.update = async (req, res, next) => {
       if (assigned !== changes.assignedEmployees.length) return res.status(400).json({ success: false, message: "Assignments must reference active employees in your scope" });
       record.activity.push({ actor: id(req.user), action: "assignment_updated", note: "Employee assignment list updated" });
     }
-    if (resource === "work-orders" && changes.status === "cancelled" && req.user.role === "office_admin") return res.status(403).json({ success: false, message: "Only a superadmin can cancel a work order" });
+    if (resource === "work-orders" && changes.status !== record.status && ["approved", "rejected", "cancelled"].includes(changes.status) && req.user.role === "office_admin") return res.status(403).json({ success: false, message: "Only a superadmin can approve, reject or cancel a work order" });
     if(!employeeWorkUpdate)await validate(resource,changes,record,req.user)
     if(resource==="outlets")record.history.push({by:req.user.name,at:new Date(),action:"Outlet updated"})
     if (resource === "employees") await lastSuperAdminGuard(recordId, changes.role, changes.status);
     record.set(changes);
     await record.save();
+    if(resource==="projects"&&changes.outlets){
+      await Outlet.updateMany({project:record._id,_id:{$nin:changes.outlets}},{$set:{project:null}});
+      await Outlet.updateMany({_id:{$in:changes.outlets}},{$set:{project:record._id}});
+    }
     if(resource==="work-orders"&&record.outlet&&changes.status){
       const outlet=await Outlet.findById(record.outlet)
       const orders=await WorkOrder.find({outlet:record.outlet,status:{$ne:"cancelled"}}).select("status")

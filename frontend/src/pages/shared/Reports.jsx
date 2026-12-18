@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Download, Printer, RefreshCw } from "lucide-react";
 import { useAuth } from "../../context/session";
-import api from "../../services/api";
+import { erpApi as api } from "../../services/api";
 import "./ModulePage.css";
 
 const reportOptions = {

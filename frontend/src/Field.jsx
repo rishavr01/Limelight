@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { area } from "../../backend/utils/area.mjs";
-import api from "./services/api";
+import { erpApi as api } from "./services/api";
 import { useAuth } from "./context/session";
 import { zipSync, strToU8 } from "fflate";
 
@@ -273,7 +273,7 @@ export default function Field() {
 function Site({ site: s, load, back }) {
   const { user } = useAuth(),
     manager = user.role !== "employee";
-  const [tab, show] = useState("Recce"),
+  const [tab, show] = useState("Recce Measurements"),
     [rows, set] = useState(s.measurements?.length ? s.measurements : [blank()]),
     [edit, select] = useState(s.measurements?.length ? -1 : 0),
     [busy, wait] = useState(false),
@@ -330,8 +330,9 @@ function Site({ site: s, load, back }) {
       <div className="tools">
         <button onClick={back}>← Projects</button>
         {[
-          "Overview",
-          "Recce",
+          "Outlet Overview",
+          "Recce Measurements",
+          "Linked Project",
           "Work Orders",
           "Installation",
           "Photos",
@@ -364,12 +365,13 @@ function Site({ site: s, load, back }) {
         {s.revision ? "Saved revision " + s.revision : ""}
       </p>
       <strong role="status">{msg}</strong>
-      {tab === "Overview" && (
+      {tab === "Outlet Overview" && (
         <article>
           {s.contactPerson} {s.phone} · {s.remarks}{" "}
           {/^https:\/\//.test(s.maps) && <a href={s.maps}>View map ↗</a>}
         </article>
       )}
+      {tab === "Linked Project" && <article><h3>{s.project?.name || "No linked project"}</h3><p>{s.client?.companyName || ""}</p>{s.project?._id && <a href={"/projects?search=" + encodeURIComponent(s.name)}>Open projects ↗</a>}</article>}
       {tab === "Work Orders" &&
         s.orders.map((o) => (
           <article key={o._id}>
@@ -406,16 +408,17 @@ function Site({ site: s, load, back }) {
           />
         </label>
       )}
-      {tab === "Recce" && (
+      {tab === "Recce Measurements" && (
         <>
-          <h3>Recce / Site Measurement</h3>
+          <h3>Recce Measurements · {s.name}</h3>
           {r && !locked && (
             <article className="tools">
+              {input("name", "Measurement name")}
               {input("width", "Width (feet)", "number")}
               {input("height", "Height (feet)", "number")}
               <output aria-live="polite">Square feet · {safe([r])}</output>
               <details>
-                <summary>Quantity, inches & optional details</summary>
+                <summary>Optional legacy details</summary>
                 {input("quantity", "Quantity", "number")}
                 {input("widthInches", "Extra width (in)", "number")}
                 {input("heightInches", "Extra height (in)", "number")}
@@ -430,7 +433,7 @@ function Site({ site: s, load, back }) {
             <table>
               <thead>
                 <tr>
-                  {[
+      {[
                     "#",
                     "Measurement",
                     "Width ft",
@@ -501,7 +504,7 @@ function Site({ site: s, load, back }) {
           <p>Signature __________________</p>
         </>
       )}
-      {["Recce", "Photos"].includes(tab) &&
+      {["Recce Measurements", "Photos"].includes(tab) &&
         s.photos?.map((url) => <img width="230" key={url} src={url} alt="Site" />)}
       {tab === "Quotation" && manager && (
         <>

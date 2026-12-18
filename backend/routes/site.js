@@ -31,6 +31,7 @@ const fields =
     " ",
   );
 const Lead = model("WebsiteEnquiry", {
+  submissionId: { type: String, unique: true, sparse: true, select: false },
   ...Object.fromEntries(fields.map((f) => [f, String])),
   area: String,
   image: String,
@@ -44,7 +45,7 @@ const Lead = model("WebsiteEnquiry", {
   project: ref,
   order: ref,
 });
-const isERP = (req) => ["super_admin", "office_admin"].includes(req.user.role);
+const isERP = (req) => req.portal !== "website" && ["super_admin", "office_admin"].includes(req.user.role);
 const allow = (permission) => (req, res, next) =>
   req.user.role === "super_admin" ||
   (permission === "enquiries" && isERP(req)) ||
@@ -85,8 +86,18 @@ router.post(
         check(false, "Enter both dimensions in feet");
       }
     }
+    if (req.body.submissionId) {
+      check(/^[a-f0-9]{32}$/.test(req.body.submissionId), "Invalid request identifier");
+      input.submissionId = req.body.submissionId;
+      if (await Lead.exists({ submissionId: input.submissionId })) return res.sendStatus(201);
+    }
     if (req.file) input.image = (await photo(req.file, "enquiries", true)).public_id;
-    await Lead.create(input);
+    try {
+      await Lead.create(input);
+    } catch (error) {
+      if (error.code === 11000 && error.keyPattern?.submissionId) return res.sendStatus(201);
+      throw error;
+    }
     await require("../utils/notifyUsers")(
       await User.find({ role: { $in: ["super_admin", "office_admin"] }, status: "active" }).distinct("_id"),
       {
@@ -168,7 +179,7 @@ router.put(
 );
 router.post(
   "/enquiries/:id/estimate",
-  require("../middleware/authorize")("super_admin", "office_admin"),
+  (req, res, next) => isERP(req) ? next() : res.sendStatus(403),
   run(async (req, res) => {
     const lead = await Lead.findOne({ _id: req.params.id, project: null });
     const { rate } = req.body;
@@ -210,7 +221,7 @@ router.post(
 );
 router.post(
   "/enquiries/:id/convert",
-  require("../middleware/authorize")("super_admin", "office_admin"),
+  (req, res, next) => isERP(req) ? next() : res.sendStatus(403),
   run(async (req, res) => {
     // Reserve stable IDs atomically so a retry can resume partial writes on standalone MongoDB.
     const createdBy = req.user._id;
@@ -333,6 +344,22 @@ router.post(
         "Invalid section text",
       );
     for (const obj of [content, ...content.sections]) {
+      if (obj.logoHeight != null && obj.logoHeight !== "")
+        check(Number(obj.logoHeight) >= 12 && Number(obj.logoHeight) <= 180, "Use a logo height from 12 to 180 pixels");
+      for (const key of ["duration", "speed"])
+        if (obj[key] != null && obj[key] !== "")
+          check(Number(obj[key]) > 0 && Number(obj[key]) <= 60000, "Use a duration between 1 and 60000 milliseconds");
+    }
+    const names = new Set();
+    for (const product of content.sections.filter((s) => s.kind === "Product")) {
+      const key = product.heading.trim().toLowerCase();
+      check(key && !names.has(key), "Each product needs a unique name");
+      check(typeof product.category === "string" && product.category.trim() && product.category.trim() !== "All",
+        "Enter a product category other than All");
+      product.category = product.category.trim();
+      names.add(key);
+    }
+    for (const obj of [content, ...content.sections]) {
       check(obj && typeof obj === "object" && !Array.isArray(obj), "Invalid section");
       for (const [key, value] of Object.entries(obj)) {
         if (key === "sections" && obj === content) continue;
@@ -382,7 +409,7 @@ router.post(
 );
 router.get(
   "/media",
-  allow("content"),
+  (req, res, next) => req.user.websitePermissions.includes("media") ? next() : allow("content")(req, res, next),
   run(async (req, res) => res.json(await Media.find({ archived: { $ne: true } }).sort("-createdAt"))),
 );
 router.post(
@@ -453,7 +480,10 @@ router.get(
     ),
   ),
 );
-router.use(require("../middleware/authorize")("super_admin"));
+// Website Administrators with content permission may manage website accounts.
+// The handler below only ever creates/updates role "website_admin" accounts,
+// so an administrator cannot elevate to a ERP super_admin (no privilege escalation).
+router.use(allow("content"));
 router.get(
   "/admins",
   run(async (req, res) =>
@@ -477,6 +507,13 @@ router.post(
         /^\S+@\S+\.\S+$/.test(email),
       "Invalid account",
     );
+    // Editors can delegate only the permissions they hold, including on password resets.
+    if (req.user.role !== "super_admin" &&
+        [...user.websitePermissions, ...websitePermissions].some((key) => !req.user.websitePermissions.includes(key)))
+      return res.sendStatus(403);
+    check(typeof name === "string" && name.trim(), "Enter an administrator name");
+    check(!websitePermissions.includes("publish") || websitePermissions.includes("content"),
+      "Publishing also requires content access");
     user.set({ name, email, status, websitePermissions });
     if (password || !_id) {
       check(

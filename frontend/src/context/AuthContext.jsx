@@ -1,30 +1,27 @@
 
 import React, { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
-import api, { setAuthPortal } from "../services/api";
+import api, { erpApi, websiteApi } from "../services/api";
 
 import { AuthContext } from "./session";
+
+const erpTokenKey = "limelight_token";
+const websiteTokenKey = "limelight_website_token";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [websiteUser, setWebsiteUser] = useState(null);
   const [websiteLoading, setWebsiteLoading] = useState(true);
-  const { pathname } = useLocation();
 
   const clearUnauthorized = (portal) => {
     if (portal === "website") {
-      localStorage.removeItem("limelight_website_token");
+      localStorage.removeItem(websiteTokenKey);
       setWebsiteUser(null);
     } else {
-      localStorage.removeItem("limelight_token");
+      localStorage.removeItem(erpTokenKey);
       setUser(null);
     }
   };
-
-  useEffect(() => {
-    setAuthPortal(pathname.startsWith("/store-admin") ? "website" : "erp");
-  }, [pathname]);
 
   useEffect(() => {
     const handleUnauthorized = (event) => {
@@ -33,8 +30,8 @@ export function AuthProvider({ children }) {
     };
     window.addEventListener("limelight:unauthorized", handleUnauthorized);
 
-    loadUser("erp");
-    loadUser("website");
+    void loadUser("erp");
+    void loadUser("website");
 
     return () => {
       window.removeEventListener("limelight:unauthorized", handleUnauthorized);
@@ -42,21 +39,23 @@ export function AuthProvider({ children }) {
   }, []);
 
   async function loadUser(portal) {
-    const tokenKey = portal === "website" ? "limelight_website_token" : "limelight_token";
+    const tokenKey = portal === "website" ? websiteTokenKey : erpTokenKey;
     const token = localStorage.getItem(tokenKey);
     if (!token) {
       if (portal === "website") { setWebsiteUser(null); setWebsiteLoading(false); }
       else { setUser(null); setLoading(false); }
       return;
     }
-    setAuthPortal(portal);
+    const client = portal === "website" ? websiteApi : erpApi;
     try {
-      const response = await api.get("/auth/me");
+      const response = await client.get("/auth/me");
+      if (localStorage.getItem(tokenKey) !== token) return;
       const data = response.data.user || response.data;
       if (portal === "website") setWebsiteUser(data);
       else setUser(data);
-    } catch {
-      localStorage.removeItem(tokenKey);
+    } catch (error) {
+      if (localStorage.getItem(tokenKey) !== token) return;
+      if (error.response?.status === 403) localStorage.removeItem(tokenKey);
       if (portal === "website") setWebsiteUser(null);
       else setUser(null);
     } finally {
@@ -73,9 +72,8 @@ export function AuthProvider({ children }) {
       throw new Error("Invalid login response from server");
     }
 
-    const tokenKey = website ? "limelight_website_token" : "limelight_token";
+    const tokenKey = website ? websiteTokenKey : erpTokenKey;
     localStorage.setItem(tokenKey, data.token);
-    setAuthPortal(website ? "website" : "erp");
     if (website) {
       setWebsiteUser(data.user);
       setWebsiteLoading(false);
@@ -88,8 +86,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = (website = false) => {
-    const tokenKey = website ? "limelight_website_token" : "limelight_token";
-    localStorage.removeItem(tokenKey);
+    localStorage.removeItem(website ? websiteTokenKey : erpTokenKey);
     if (website) {
       setWebsiteUser(null);
       setWebsiteLoading(false);
