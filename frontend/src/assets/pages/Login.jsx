@@ -16,6 +16,7 @@ export default function Login({website=false}) {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [recovery, setRecovery] = useState(false);
 
   const handleChange = (e) => {
     setForm({
@@ -51,6 +52,7 @@ export default function Login({website=false}) {
 
   return (
     <main className="login-page">
+      <a href="/" className="login-home-link">← Back to website</a>
       <section className="login-brand-panel">
         <div className="login-brand-content">
           <div className="login-logo">
@@ -147,6 +149,23 @@ export default function Login({website=false}) {
               {loading ? "Signing in..." : "Sign in to dashboard"}
               {!loading && <ArrowRight size={18} />}
             </button>
+
+            {recovery && (
+              <div className="login-error" role="status">
+                Password recovery is not available by email. Contact a Limelight administrator to reset your account.
+              </div>
+            )}
+
+            <div className="login-footer-actions">
+              <button
+                type="button"
+                className="login-forgot"
+                onClick={() => setRecovery(!recovery)}
+              >
+                {recovery ? "Hide help" : "Forgot password?"}
+              </button>
+              {!website && <a href="/" className="login-back-link">← Back to website</a>}
+            </div>
           </form>
 
           <div className="login-footer">

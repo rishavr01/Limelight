@@ -733,14 +733,15 @@ export function Enquiries({ website = false }) {
 }
 const empty = { status: "active", websitePermissions: [] };
 export function Admin() {
-  const { user, logout } = useAuth(),
-    superuser = user.role === "super_admin",
+  const { user, websiteUser, logout } = useAuth(),
+    superuser = user.role === "super_admin" || websiteUser?.role === "super_admin",
     can = (k) => superuser || user.websitePermissions?.includes(k);
   const [versions, setVersions] = useState([]),
     [site, change] = useState(initial),
     [history, logs] = useState([]),
     [admins, accounts] = useState([]),
     [admin, edit] = useState(empty),
+    [showAdminPassword, setShowAdminPassword] = useState(false),
     [notice, say] = useState(""),
     [busy, wait] = useState(false),
     [section, pick] = useState(0),
@@ -795,6 +796,10 @@ export function Admin() {
     wait(true);
     try {
       if (tab === "Accounts") {
+        if (admin.password) {
+          if (admin.password.length < 12) throw new Error("Password must contain at least 12 characters");
+          if (admin.password !== admin.confirmPassword) throw new Error("Password and confirmation do not match");
+        }
         await api.post("/site/admins", admin);
         edit(empty);
         accounts((await api.get("/site/admins")).data);
@@ -859,7 +864,7 @@ export function Admin() {
     return (
       <div className="agency centre">
         {notice || "Loading website versions…"}
-        <button onClick={logout}>Sign out</button>
+        <button onClick={() => logout(true)}>Sign out</button>
       </div>
     );
   return (
@@ -882,7 +887,7 @@ export function Admin() {
           </button>
         ))}
         {superuser && <a href="/erp">ERP ↗</a>}
-        <button onClick={logout}>Sign out</button>
+        <button onClick={() => logout(true)}>Sign out</button>
       </div>
       {can("content") && ["Builder", "Preview", "History"].includes(tab) && (
         <div className="tools">
@@ -1142,8 +1147,39 @@ export function Admin() {
               {a.name} · {a.status}
             </button>
           ))}
-          <Fields fields={["name", "email", "password"]} value={admin} set={edit} />
-          <p>Leave password blank to retain access. A new password resets access.</p>
+          <div className="tools">
+            <label>
+              Name
+              <input value={admin.name || ""} onChange={(e) => edit({ ...admin, name: e.target.value })} />
+            </label>
+            <label>
+              Email
+              <input value={admin.email || ""} onChange={(e) => edit({ ...admin, email: e.target.value })} />
+            </label>
+            <label>
+              Password
+              <input
+                type={showAdminPassword ? "text" : "password"}
+                value={admin.password || ""}
+                onChange={(e) => edit({ ...admin, password: e.target.value })}
+              />
+              <button
+                type="button"
+                onClick={() => setShowAdminPassword((v) => !v)}
+                aria-label={showAdminPassword ? "Hide password" : "Show password"}
+              >
+                {showAdminPassword ? "🙈" : "👁"}
+              </button>
+            </label>
+            <label>
+              Confirm password
+              <input type={showAdminPassword ? "text" : "password"} value={admin.confirmPassword || ""} onChange={(e) => edit({ ...admin, confirmPassword: e.target.value })} />
+            </label>
+            <p className="module-hint">
+              Leave password blank to retain access. A new password resets access. New passwords need at least
+              12 characters.
+            </p>
+          </div>
           <select value={admin.status} onChange={(e) => edit({ ...admin, status: e.target.value })}>
             <option>active</option>
             <option>inactive</option>

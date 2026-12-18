@@ -53,13 +53,14 @@ function LoadingScreen() {
 
 // Protected route
 function ProtectedRoute() {
-  const { user, loading } = useAuth();
+  const { user, websiteUser, loading, websiteLoading } = useAuth();
 
-  if (loading) {
+  if (loading || websiteLoading) {
     return <LoadingScreen />;
   }
 
-  if (user?.role === "website_admin") return <Navigate to="/store-admin" replace />;
+  const portalUser = user || websiteUser;
+  if (portalUser?.role === "website_admin") return <Navigate to="/store-admin" replace />;
   if (!user) {
     return <Navigate to="/login" replace />;
   }
@@ -73,9 +74,10 @@ function ProtectedRoute() {
 
 // Role-based dashboard
 function RoleDashboard() {
-  const { user } = useAuth();
+  const { user, websiteUser } = useAuth();
 
-  if (user?.role === "website_admin") return <Navigate to="/store-admin" replace />;
+  const portalUser = user || websiteUser;
+  if (portalUser?.role === "website_admin") return <Navigate to="/store-admin" replace />;
   if (!user) {
     return <Navigate to="/login" replace />;
   }
@@ -119,7 +121,8 @@ export default function App() {
       <Route
         path="/store-admin/login"
         element={
-          ["super_admin", "website_admin"].includes(user?.role) ? (
+          (["super_admin", "website_admin"].includes(user?.role) ||
+            ["super_admin", "website_admin"].includes(websiteUser?.role)) ? (
             <Navigate to="/store-admin" />
           ) : (
             <Login website />
@@ -129,7 +132,8 @@ export default function App() {
       <Route
         path="/store-admin"
         element={
-          ["super_admin", "website_admin"].includes(user?.role) ? (
+          (["super_admin", "website_admin"].includes(user?.role) ||
+            ["super_admin", "website_admin"].includes(websiteUser?.role)) ? (
             <Admin />
           ) : (
             <Navigate to="/store-admin/login" />

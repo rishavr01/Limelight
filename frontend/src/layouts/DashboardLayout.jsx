@@ -79,6 +79,7 @@ export default function DashboardLayout({ children }) {
   const [passwordForm, setPasswordForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
   const [passwordError, setPasswordError] = useState("");
   const [passwordSaving, setPasswordSaving] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const currentPath = location.pathname;
   const currentPage = pageNames[currentPath] || "Overview";
@@ -236,7 +237,7 @@ export default function DashboardLayout({ children }) {
           {children || <Outlet />}
         </main>
       </div>
-      {(passwordOpen||user?.isFirstLogin) && <div className="password-modal-backdrop" onMouseDown={(event) => { if (!user?.isFirstLogin && event.target === event.currentTarget) setPasswordOpen(false); }}><form className="password-modal" onSubmit={handleChangePassword}><h2>Change password</h2><p>Use at least 12 characters. You must sign in again after saving.</p>{[["currentPassword", "Current password"], ["newPassword", "New password"], ["confirmPassword", "Confirm new password"]].map(([name, label]) => <label key={name}>{label}<input type="password" autoComplete={name === "currentPassword" ? "current-password" : "new-password"} minLength={name === "currentPassword" ? undefined : 12} required value={passwordForm[name]} onChange={(event) => setPasswordForm((form) => ({ ...form, [name]: event.target.value }))} /></label>)}{passwordError && <div className="password-modal-error">{passwordError}</div>}<footer>{!user?.isFirstLogin && <button type="button" className="password-cancel" onClick={() => setPasswordOpen(false)}>Cancel</button>}<button type="submit" className="password-save" disabled={passwordSaving}>{passwordSaving ? "Saving..." : "Update password"}</button></footer></form></div>}
+      {(passwordOpen||user?.isFirstLogin) && <div className="password-modal-backdrop" onMouseDown={(event) => { if (!user?.isFirstLogin && event.target === event.currentTarget) setPasswordOpen(false); }}><form className="password-modal" onSubmit={handleChangePassword}><h2>Change password</h2><p>Use at least 12 characters. You must sign in again after saving.</p>{[["currentPassword", "Current password"], ["newPassword", "New password"], ["confirmPassword", "Confirm new password"]].map(([name, label]) => <label key={name}>{label}<input type={showPassword ? "text" : "password"} autoComplete={name === "currentPassword" ? "current-password" : "new-password"} minLength={name === "currentPassword" ? undefined : 12} required value={passwordForm[name]} onChange={(event) => setPasswordForm((form) => ({ ...form, [name]: event.target.value }))} /><button type="button" className="password-eye" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? "🙈" : "👁"}</button></label>)}{passwordError && <div className="password-modal-error">{passwordError}</div>}<footer>{!user?.isFirstLogin && <button type="button" className="password-cancel" onClick={() => setPasswordOpen(false)}>Cancel</button>}<button type="submit" className="password-save" disabled={passwordSaving}>{passwordSaving ? "Saving..." : "Update password"}</button></footer></form></div>}
     </div>
   );
 }

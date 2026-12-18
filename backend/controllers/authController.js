@@ -7,7 +7,7 @@ const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 5;
 
 // Generate JWT token
-const generateToken = (user) => {
+const generateToken = (user, portal = "erp") => {
   if (!process.env.JWT_SECRET) {
     throw new Error("JWT_SECRET is missing in .env");
   }
@@ -15,8 +15,9 @@ const generateToken = (user) => {
   return jwt.sign(
     {
       id: user._id,
-      issuedMs:Date.now(),
-      role: user.role
+      issuedMs: Date.now(),
+      role: user.role,
+      portal
     },
     process.env.JWT_SECRET,
     { expiresIn: "7d" }
@@ -71,13 +72,15 @@ const login = async (req, res) => {
       });
     }
 
+    const portal = req.body.website ? "website" : "erp";
+
     if(req.body.website ? !["website_admin","super_admin"].includes(user.role) : user.role==="website_admin")return res.status(403).json({message:"Use the correct sign-in portal"})
     if(req.body.website)await require('../models/AuditLog').create({user:user.id,userName:user.name,module:"website",action:"SIGN_IN"})
     user.lastLogin = new Date();
     await user.save();
     loginAttempts.delete(attemptKey);
 
-    const token = generateToken(user);
+    const token = generateToken(user, portal);
 
     return res.status(200).json({
       success: true,

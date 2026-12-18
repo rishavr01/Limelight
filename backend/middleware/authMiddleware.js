@@ -42,7 +42,16 @@ exports.protect = async (req, res, next) => {
       return res.status(401).json({ success: false, message: "Password changed; please sign in again" });
     }
 
-    if(user.role==="website_admin" && req.baseUrl!=="/api/site" && !(req.baseUrl==="/api/auth"&&["/me","/change-password"].includes(req.path)))return res.sendStatus(403)
+    const isSiteRoute = req.originalUrl.startsWith("/api/site");
+    const isAuthRoute = req.originalUrl.startsWith("/api/auth");
+    if (!isSiteRoute && !isAuthRoute && decoded.portal === "website") {
+      return res.status(403).json({
+        success: false,
+        message: "Use the correct sign-in portal"
+      });
+    }
+
+    if(user.role==="website_admin" && !isSiteRoute && !(isAuthRoute&&["/me","/change-password"].includes(req.path)))return res.sendStatus(403)
     req.user = user;
 
     next();

@@ -478,8 +478,8 @@
 
 .password-modal h2 { margin: 0 0 7px; color: #202634; font-size: 20px; }
 .password-modal p { margin: 0 0 19px; color: #7a808c; font-size: 12px; line-height: 1.6; }
-.password-modal label { display: block; margin: 13px 0; color: #555c68; font-size: 12px; font-weight: 650; }
-.password-modal input { display: block; width: 100%; min-height: 40px; margin-top: 7px; padding: 9px 10px; border: 1px solid #dfe2e7; border-radius: 7px; }
+.password-modal label { display: block; margin: 13px 0; color: #555c68; font-size: 12px; font-weight: 650; position: relative; }
+.password-modal .password-eye { position: absolute; right: 10px; top: 10px; background: none; border: 0; cursor: pointer; font-size: 14px; padding: 2px; }
 .password-modal footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 19px; }
 .password-modal footer button { min-height: 38px; padding: 0 13px; border-radius: 7px; cursor: pointer; }
 .password-cancel { border: 1px solid #e2e4e8; background: #fff; color: #444b58; }

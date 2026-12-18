@@ -7,6 +7,7 @@ const http = require("http");
 const { Server } = require("socket.io");
 const jwt = require("jsonwebtoken");
 const User = require("./models/User");
+const { initializeEnvironmentAdmins } = require("./utils/initAdmins");
 
 const app = express();
 const server = http.createServer(app);
@@ -73,6 +74,7 @@ io.use(async (socket, next) => {
     const user = await User.findById(decoded.id).select("role status passwordChangedAt");
     if (!user || user.role === "website_admin" || user.status !== "active")
       return next(new Error("Account is inactive"));
+    if (decoded.portal && decoded.portal !== "erp") return next(new Error("Use the ERP sign-in portal"));
     if (user.passwordChangedAt && (decoded.issuedMs ?? decoded.iat * 1000) < user.passwordChangedAt.getTime())
       return next(new Error("Session expired"));
     socket.data.userId = String(user._id);
@@ -133,8 +135,18 @@ module.exports = { app, server, io };
 if (require.main === module)
   mongoose
     .connect(process.env.MONGO_URI)
-    .then(() => {
+    .then(async () => {
       console.log("MongoDB Connected Successfully");
+      try {
+        const admins = await initializeEnvironmentAdmins();
+        if (admins.erp.created) console.log("ERP Super Admin initialized from environment");
+        if (admins.erp.rotated) console.log("ERP Super Admin password rotated from environment");
+        if (admins.website.created) console.log("Website Admin initialized from environment");
+        if (admins.website.rotated) console.log("Website Admin password rotated from environment");
+      } catch (error) {
+        console.error("Administrator initialization failed:", error.message);
+        process.exit(1);
+      }
       server.listen(PORT, () => {
         console.log(`LIMELIGHT ERP Server running on port ${PORT}`);
       });

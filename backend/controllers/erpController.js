@@ -50,6 +50,19 @@ const workOrderTransitions = {
 };
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+async function lastSuperAdminGuard(userId, newRole, newStatus) {
+  const user = await User.findById(userId);
+  if (!user || user.role !== "super_admin") return;
+  if (newRole && newRole !== "super_admin") {
+    const remaining = await User.countDocuments({ role: "super_admin", status: "active", _id: { $ne: userId } });
+    if (remaining === 0) throw Object.assign(Error("Cannot remove the last active Super Admin"), { status: 403 });
+  }
+  if (newStatus === "inactive") {
+    const remaining = await User.countDocuments({ role: "super_admin", status: "active", _id: { $ne: userId } });
+    if (remaining === 0) throw Object.assign(Error("Cannot deactivate the last active Super Admin"), { status: 403 });
+  }
+}
 const id = (user) => user._id || user.id;
 const can = (resource, role, action) => resources[resource]?.[action]?.includes(role);
 
@@ -281,6 +294,7 @@ exports.update = async (req, res, next) => {
     if (resource === "work-orders" && changes.status === "cancelled" && req.user.role === "office_admin") return res.status(403).json({ success: false, message: "Only a superadmin can cancel a work order" });
     if(!employeeWorkUpdate)await validate(resource,changes,record,req.user)
     if(resource==="outlets")record.history.push({by:req.user.name,at:new Date(),action:"Outlet updated"})
+    if (resource === "employees") await lastSuperAdminGuard(recordId, changes.role, changes.status);
     record.set(changes);
     await record.save();
     if(resource==="work-orders"&&record.outlet&&changes.status){
@@ -476,6 +490,7 @@ exports.remove = async (req, res, next) => {
     const record = await config.model.findOne({ _id: recordId, ...recordScope });
     if (!record) return res.status(404).json({ success: false, message: "Record not found" });
     if (["employees", "clients", "inventory", "suppliers"].includes(resource)) {
+      if (resource === "employees") await lastSuperAdminGuard(recordId, record.role, "inactive");
       record.status = "inactive";
       await record.save();
     } else return res.status(409).json({ success: false, message: "This record type cannot be deleted; update its status or create a reversal" });
