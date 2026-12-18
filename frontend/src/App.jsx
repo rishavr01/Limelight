@@ -107,9 +107,9 @@ function RoleDashboard() {
 
 // Main application
 export default function App() {
-  const { user, loading } = useAuth();
+  const { user, websiteUser, loading, websiteLoading } = useAuth();
 
-  if (loading) {
+  if (loading || websiteLoading) {
     return <LoadingScreen />;
   }
 

@@ -734,8 +734,9 @@ export function Enquiries({ website = false }) {
 const empty = { status: "active", websitePermissions: [] };
 export function Admin() {
   const { user, websiteUser, logout } = useAuth(),
-    superuser = user.role === "super_admin" || websiteUser?.role === "super_admin",
-    can = (k) => superuser || user.websitePermissions?.includes(k);
+    portalUser = user || websiteUser,
+    superuser = portalUser?.role === "super_admin",
+    can = (k) => superuser || portalUser?.websitePermissions?.includes(k);
   const [versions, setVersions] = useState([]),
     [site, change] = useState(initial),
     [history, logs] = useState([]),
@@ -871,7 +872,7 @@ export function Admin() {
     <div className="agency centre">
       <h2>Website Management Centre</h2>
       <p>
-        {user.name} · {sections.length} sections · {versions.length} recent versions
+        {portalUser.name} · {sections.length} sections · {versions.length} recent versions
       </p>
       <div className="tools">
         {tabs.map((k) => (

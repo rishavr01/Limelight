@@ -1,7 +1,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import api from "../services/api";
+import api, { setAuthPortal } from "../services/api";
 
 import { AuthContext } from "./session";
 
@@ -23,7 +23,7 @@ export function AuthProvider({ children }) {
   };
 
   useEffect(() => {
-    api.setAuthPortal(pathname.startsWith("/store-admin") ? "website" : "erp");
+    setAuthPortal(pathname.startsWith("/store-admin") ? "website" : "erp");
   }, [pathname]);
 
   useEffect(() => {
@@ -49,7 +49,7 @@ export function AuthProvider({ children }) {
       else { setUser(null); setLoading(false); }
       return;
     }
-    api.setAuthPortal(portal);
+    setAuthPortal(portal);
     try {
       const response = await api.get("/auth/me");
       const data = response.data.user || response.data;
@@ -75,7 +75,7 @@ export function AuthProvider({ children }) {
 
     const tokenKey = website ? "limelight_website_token" : "limelight_token";
     localStorage.setItem(tokenKey, data.token);
-    api.setAuthPortal(website ? "website" : "erp");
+    setAuthPortal(website ? "website" : "erp");
     if (website) {
       setWebsiteUser(data.user);
       setWebsiteLoading(false);
