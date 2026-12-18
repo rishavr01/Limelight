@@ -7,18 +7,12 @@ import "./Login.css";
 
 const year = new Date().getFullYear();
 
-const WORKSPACES = [
-  { id: "erp", label: "ERP Portal", description: "Business management system" },
-  { id: "website", label: "Website Administrator", description: "Website management centre" },
-];
-
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-
-  const workspace = searchParams.get("portal") === "website" ? "website" : "erp";
-  const isWebsite = workspace === "website";
+  const preference = searchParams.get("portal") === "website" ? "website" : "";
+  const [pending, setPending] = useState(null);
 
   const [form, setForm] = useState({
     email: "",
@@ -49,8 +43,9 @@ export default function Login() {
 
     try {
       setLoading(true);
-      await login(form.email.trim(), form.password, isWebsite);
-      navigate(isWebsite ? "/store-admin" : "/erp", { replace: true });
+      const result = await login(form.email.trim(), form.password, false, "", preference);
+      if (result.selectionRequired) { setPending(result); return; }
+      navigate(result.role === "website_admin" ? "/store-admin" : "/erp", { replace: true });
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -100,30 +95,22 @@ export default function Login() {
 
           <div className="login-heading">
             <span>WELCOME BACK</span>
-            <h2>{isWebsite ? "Website administrator sign in" : "ERP portal sign in"}</h2>
-            <p>Choose your workspace and enter your registered credentials.</p>
+            <h2>Sign in</h2>
+            <p>Enter your registered credentials.</p>
           </div>
-
-          <div className="login-workspace-switch" role="tablist" aria-label="Select workspace">
-            {WORKSPACES.map((ws) => (
+          {pending && <div className="login-workspace-switch" aria-label="Choose workspace">
+            {pending.workspaces.map((workspace) => (
               <button
-                key={ws.id}
+                key={workspace}
                 type="button"
                 disabled={loading}
-                role="tab"
-                aria-selected={workspace === ws.id}
-                className={`login-workspace-option${workspace === ws.id ? " active" : ""}`}
-                onClick={() => {
-                  navigate(ws.id === "website" ? "/login?portal=website" : "/login", { replace: true });
-                  setError("");
-                  setRecovery(false);
-                }}
+                className="login-workspace-option"
+                onClick={async () => { try { setLoading(true); await login("", "", workspace === "website", pending.challenge); navigate(workspace === "website" ? "/store-admin" : "/erp", { replace: true }); } catch (err) { setError(err.response?.data?.message || "Please sign in again."); setPending(null); } finally { setLoading(false); } }}
               >
-                <span className="login-workspace-label">{ws.label}</span>
-                <span className="login-workspace-desc">{ws.description}</span>
+                <span className="login-workspace-label">{workspace === "website" ? "Website Administration" : "ERP Management"}</span>
               </button>
             ))}
-          </div>
+          </div>}
 
           <form onSubmit={handleSubmit} className="login-form">
             <div className="login-field">
@@ -179,7 +166,7 @@ export default function Login() {
               className="login-submit"
               disabled={loading}
             >
-              {loading ? "Signing in..." : `Sign in to ${isWebsite ? "Website Administration" : "ERP"}`}
+              {loading ? "Signing in..." : "Sign In"}
               {!loading && <ArrowRight size={18} />}
             </button>
 

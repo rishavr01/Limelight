@@ -28,8 +28,12 @@ async function test() {
     assert(status ? res.status === status : res.ok, url + " " + res.status + " " + text.slice(0, 120));
     return text.startsWith("{") || text.startsWith("[") ? JSON.parse(text) : text;
   }
-  const login = async (role, website = false) =>
-    (await call("auth/login", null, { email: role + "@test.invalid", password, website })).token;
+  const login = async (role, website = false) => {
+    const result = await call("auth/login", null, { email: role + "@test.invalid", password });
+    if (result.token) return result.token;
+    if (!result.selectionRequired) throw new Error("Login did not return a session or workspace challenge");
+    return (await call("auth/select-workspace", null, { challenge: result.challenge, workspace: website ? "website" : "erp" })).token;
+  };
   for (const role of ["super_admin", "employee", "office_admin", "godown_admin"])
     await User.create({ role, name: role, password, email: role + "@test.invalid", isFirstLogin: false });
   const admin = await login("super_admin"),
@@ -61,7 +65,10 @@ async function test() {
     await call(url, web, null, "GET", 403);
   await call("site/admins", web, null, "GET", 200); // website admin with content manages website accounts
   await call("site/admins", office, null, "GET", 403); // office admin cannot manage accounts
-  await call("auth/login", null, { email: "website_admin@test.invalid", password }, "POST", 403);
+  const websiteLogin = await call("auth/login", null, { email: "website_admin@test.invalid", password });
+  assert.equal(websiteLogin.portal, "website", "website-only login selects website automatically");
+  await call("site/admins", websiteLogin.token, null, "GET", 200);
+  await call("records/dashboard/stats", websiteLogin.token, null, "GET", 403);
   const io = require("../../frontend/node_modules/socket.io-client").io;
   const rejected = io(base, {
     auth: { token: web },

@@ -5,6 +5,7 @@ const jwt = require("jsonwebtoken");
 const loginAttempts = new Map();
 const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 5;
+const workspaceChallenges = new Map();
 
 // Generate JWT token
 const generateToken = (user, portal = "erp") => {
@@ -26,6 +27,7 @@ const generateToken = (user, portal = "erp") => {
 
 // USER LOGIN
 const login = async (req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
     const { email, password } = req.body;
 
@@ -47,6 +49,7 @@ const login = async (req, res) => {
     }).select("+password");
 
     if (!user) {
+      await bcrypt.compare(String(password), "$2a$12$C6UzMDM.H6dfI/f/IKcEe.5.0Nn0bKQ9FQ2/3dUu0qVeO4Jr2b6xK").catch(() => false);
       incrementLoginAttempts(attemptKey);
       return res.status(401).json({
         success: false,
@@ -56,9 +59,9 @@ const login = async (req, res) => {
 
     if (user.status !== "active") {
       incrementLoginAttempts(attemptKey);
-      return res.status(403).json({
+      return res.status(401).json({
         success: false,
-        message: "Your account is inactive. Contact administrator."
+        message: "Invalid email or password"
       });
     }
 
@@ -72,22 +75,59 @@ const login = async (req, res) => {
       });
     }
 
-    const portal = req.body.website ? "website" : "erp";
+    const workspaces = authorizedWorkspaces(user);
+    if (!workspaces.length) return res.status(403).json({ success: false, message: "Access denied" });
+    const requested = req.body.workspace === "website" || req.body.website === true ? "website" : req.body.workspace === "erp" ? "erp" : null;
+    if (requested && !workspaces.includes(requested)) return res.status(403).json({ success: false, message: "Access denied" });
+    if (requested && workspaces.length > 1) return issueWorkspaceSession(user, requested, res, attemptKey);
+    if (workspaces.length > 1) {
+      const challenge = require("crypto").randomBytes(32).toString("hex");
+      workspaceChallenges.set(challenge, { userId: String(user._id), expiresAt: Date.now() + 2 * 60 * 1000, workspaces });
+      return res.status(200).json({ success: true, selectionRequired: true, challenge, workspaces: ["erp", "website"] });
+    }
+    return issueWorkspaceSession(user, workspaces[0], res, attemptKey);
+  } catch (error) {
+    console.error("Login Error:", error);
+    return res.status(500).json({ success: false, message: "Server error during login" });
+  }
+};
 
-    if (portal === "website" && !["website_admin", "super_admin"].includes(user.role))
-      return res.status(403).json({ message: "This account uses the ERP Portal. Select ERP Portal to sign in." });
-    if (portal === "erp" && user.role === "website_admin")
-      return res.status(403).json({ message: "This account uses Website Administration. Select Website Administrator to sign in." });
-    if(req.body.website)await require('../models/AuditLog').create({user:user.id,userName:user.name,module:"website",action:"SIGN_IN"})
+const selectWorkspace = async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const { challenge, workspace } = req.body || {};
+  const pending = workspaceChallenges.get(challenge);
+  if (!pending || pending.expiresAt <= Date.now()) {
+    workspaceChallenges.delete(challenge);
+    return res.status(401).json({ success: false, message: "Selection expired. Sign in again." });
+  }
+  workspaceChallenges.delete(challenge);
+  if (!pending.workspaces.includes(workspace)) return res.status(403).json({ success: false, message: "Access denied" });
+  const user = await User.findById(pending.userId);
+  if (!user || user.status !== "active") return res.status(401).json({ success: false, message: "Access denied" });
+  const workspaces = authorizedWorkspaces(user);
+  if (!workspaces.includes(workspace)) return res.status(403).json({ success: false, message: "Access denied" });
+  return issueWorkspaceSession(user, workspace, res, null);
+};
+
+const authorizedWorkspaces = (user) => {
+  const workspaces = [];
+  if (["super_admin", "office_admin", "godown_admin", "employee"].includes(user.role)) workspaces.push("erp");
+  if (["website_admin", "super_admin"].includes(user.role) && (user.role === "super_admin" || (user.websitePermissions || []).some((p) => ["content", "publish", "media", "enquiries"].includes(p)))) workspaces.push("website");
+  return workspaces;
+};
+
+const issueWorkspaceSession = async (user, portal, res, attemptKey) => {
+    if (portal === "website") await require('../models/AuditLog').create({user:user.id,userName:user.name,module:"website",action:"SIGN_IN"});
     user.lastLogin = new Date();
     await user.save();
-    loginAttempts.delete(attemptKey);
+    if (attemptKey) loginAttempts.delete(attemptKey);
 
     const token = generateToken(user, portal);
 
     return res.status(200).json({
       success: true,
       message: "Login successful",
+      portal,
       token,
       user: {
         id: user._id,
@@ -101,14 +141,6 @@ const login = async (req, res) => {
         isFirstLogin: user.isFirstLogin
       }
     });
-  } catch (error) {
-    console.error("Login Error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Server error during login"
-    });
-  }
 };
 
 function incrementLoginAttempts(key) {
@@ -233,6 +265,7 @@ const createInitialAdmin = async (req, res) => {
 
 module.exports = {
   login,
+  selectWorkspace,
   getMe,
   createInitialAdmin
 };

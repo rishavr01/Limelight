@@ -4,6 +4,7 @@ const router = express.Router();
 
 const {
   login,
+  selectWorkspace,
   getMe,
   createInitialAdmin
 } = require("../controllers/authController");
@@ -14,6 +15,7 @@ const User = require("../models/User");
 const AuditLog = require("../models/AuditLog");
 
 router.post("/login", login);
+router.post("/select-workspace", selectWorkspace);
 
 router.get("/me", protect, getMe);
 

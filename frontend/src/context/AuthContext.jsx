@@ -64,17 +64,22 @@ export function AuthProvider({ children }) {
     }
   }
 
-  const login = async (email, password, website = false) => {
-    const response = await api.post("/auth/login", { email, password, website });
+  const login = async (email, password, website = false, challenge = "", preference = "") => {
+    const response = challenge
+      ? await api.post("/auth/select-workspace", { challenge, workspace: website ? "website" : "erp" })
+      : await api.post("/auth/login", { email, password, workspace: preference });
     const data = response.data.data || response.data;
+
+    if (data.selectionRequired) return data;
 
     if (!data.token || !data.user) {
       throw new Error("Invalid login response from server");
     }
 
-    const tokenKey = website ? websiteTokenKey : erpTokenKey;
+    const selectedWebsite = data.portal ? data.portal === "website" : website;
+    const tokenKey = selectedWebsite ? websiteTokenKey : erpTokenKey;
     localStorage.setItem(tokenKey, data.token);
-    if (website) {
+    if (selectedWebsite) {
       setWebsiteUser(data.user);
       setWebsiteLoading(false);
     } else {

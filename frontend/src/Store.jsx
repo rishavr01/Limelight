@@ -48,8 +48,6 @@ const initial = {
   portfolioTitle: "Portfolio",
   portfolioEmpty: "Contact us for project examples ↗",
   clientTitle: "Our clients",
-  employeeLogin: "Employee login",
-  websiteLogin: "Website admin",
   mapLabel: "Google Maps ↗",
   socialLabel: "Social ↗",
   whatsapp: "",
@@ -526,8 +524,7 @@ export function Store({ draft, previewPath = "/" }) {
               {kind === "Footer" && (
                 <div>
                   {site.social && <a href={safeLink(site.social)}>{site.socialLabel || "Social ↗"}</a>}{" "}
-                  <a href="/login">{site.employeeLogin || "Employee login"}</a> ·{" "}
-                  <a href="/login?portal=website">{site.websiteLogin || "Website admin"}</a>
+                  <a className="footer-login" href="/login">Login</a>
                 </div>
               )}
             </section>

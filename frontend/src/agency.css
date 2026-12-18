@@ -210,6 +210,26 @@
 .store .Experience h2 {
   font-size: 12vw;
 }
+.store .footer-login {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  margin-top: 14px;
+  padding: 0 22px;
+  border: 1px solid #faf7f1;
+  border-radius: 6px;
+  background: #faf7f1;
+  color: var(--wine);
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.store .footer-login:hover,
+.store .footer-login:focus-visible {
+  background: transparent;
+  color: #faf7f1;
+}
 .store .tiles,
 .store .quote {
   display: grid;

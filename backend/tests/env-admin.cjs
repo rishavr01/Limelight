@@ -29,9 +29,13 @@ async function run() {
     return { status: res.status, json: text.startsWith("{") ? JSON.parse(text) : text };
   }
   const login = async (email, password, website) => {
-    const { status, json } = await call("auth/login", null, { email, password, website });
+    const { status, json } = await call("auth/login", null, { email, password });
     assert.equal(status, 200, `login ${email} website=${website}`);
-    return json.token;
+    if (json.token) return { token: json.token, portal: json.portal };
+    assert.equal(json.selectionRequired, true);
+    const selected = await call("auth/select-workspace", null, { challenge: json.challenge, workspace: website ? "website" : "erp" });
+    assert.equal(selected.status, 200);
+    return { token: selected.json.token, portal: selected.json.portal };
   };
 
   try {
@@ -70,15 +74,18 @@ async function run() {
     assert.equal(adminCount, 2, "no duplicate admins");
 
     // --- API: dashboard stats 200 for ERP token; cross-portal blocked ---
-    const erpToken = await login("erp@legacy.test", "ErpPass12345!", false);
-    const webToken = await login("web@legacy.test", "NewPass12345!", true);
+    const erpSession = await login("erp@legacy.test", "ErpPass12345!", false);
+    const webSession = await login("web@legacy.test", "NewPass12345!", true);
+    const erpToken = erpSession.token, webToken = webSession.token;
+    assert.equal(erpSession.portal, "erp");
+    assert.equal(webSession.portal, "website");
     assert.equal((await call("records/dashboard/stats", erpToken)).status, 200, "dashboard stats ERP 200");
     assert.equal((await call("records/dashboard/stats", webToken)).status, 403, "website token blocked from ERP route");
     assert.ok((await call("site/enquiries", erpToken)).status === 200, "erp token on shared /site/enquiries allowed");
     assert.equal(
-      (await call("auth/login", null, { email: "web@legacy.test", password: "NewPass12345!", website: false })).status,
-      403,
-      "website admin cannot ERP-login (portal selection)"
+      (await call("auth/login", null, { email: "web@legacy.test", password: "NewPass12345!" })).json.portal,
+      "website",
+      "website-only account auto-selects authorized workspace"
     );
 
     console.log("env-admin lifecycle, permission repair, rotation and cross-portal: OK");
