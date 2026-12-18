@@ -3,6 +3,7 @@ const { randomBytes } = require("crypto");
 
 const workOrderSchema = new mongoose.Schema({
   workOrderNo: { type: String, unique: true, trim: true, default: () => `WO-${new Date().getFullYear()}-${randomBytes(4).toString("hex").toUpperCase()}` },
+project:{type:mongoose.Schema.Types.ObjectId,ref:"Project"},location:{type:mongoose.Schema.Types.ObjectId,ref:"Location"},outlet:{type:mongoose.Schema.Types.ObjectId,ref:"Outlet"},
   projectName: { type: String, required: true, trim: true, maxlength: 180 },
   client: { type: mongoose.Schema.Types.ObjectId, ref: "Client", required: true, index: true },
   category: { type: String, required: true, trim: true },

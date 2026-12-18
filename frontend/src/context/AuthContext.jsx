@@ -1,12 +1,12 @@
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import api from "../services/api";
 
-const AuthContext = createContext(null);
+import {AuthContext} from "./session";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(()=>Boolean(localStorage.getItem("limelight_token")));
 
   useEffect(() => {
     const handleUnauthorized = () => setUser(null);
@@ -14,7 +14,6 @@ export function AuthProvider({ children }) {
     const token = localStorage.getItem("limelight_token");
 
     if (!token) {
-      setLoading(false);
       return () => window.removeEventListener("limelight:unauthorized", handleUnauthorized);
     }
 
@@ -30,8 +29,8 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener("limelight:unauthorized", handleUnauthorized);
   }, []);
 
-  const login = async (email, password) => {
-    const response = await api.post("/auth/login", { email, password });
+  const login = async (email, password, website=false) => {
+    const response = await api.post("/auth/login", { email, password, website });
     const data = response.data.data || response.data;
 
     if (!data.token || !data.user) {
@@ -54,8 +53,4 @@ export function AuthProvider({ children }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  return useContext(AuthContext);
 }

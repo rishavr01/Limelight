@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const { randomBytes } = require("crypto");
 
 const invoiceSchema = new mongoose.Schema({
+outlet:{type:mongoose.Schema.Types.ObjectId,ref:"Outlet"},snapshot:mongoose.Schema.Types.Mixed,
   invoiceNumber: { type: String, unique: true, trim: true, default: () => `INV-${new Date().getFullYear()}-${randomBytes(4).toString("hex").toUpperCase()}` },
   client: { type: mongoose.Schema.Types.ObjectId, ref: "Client", required: true, index: true },
   workOrder: { type: mongoose.Schema.Types.ObjectId, ref: "WorkOrder" },

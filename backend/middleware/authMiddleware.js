@@ -38,10 +38,11 @@ exports.protect = async (req, res, next) => {
       });
     }
 
-    if (user.passwordChangedAt && decoded.iat < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
+    if (user.passwordChangedAt && (decoded.issuedMs ?? decoded.iat*1000) < user.passwordChangedAt.getTime()) {
       return res.status(401).json({ success: false, message: "Password changed; please sign in again" });
     }
 
+    if(user.role==="website_admin" && req.baseUrl!=="/api/site" && !(req.baseUrl==="/api/auth"&&["/me","/change-password"].includes(req.path)))return res.sendStatus(403)
     req.user = user;
 
     next();

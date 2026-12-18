@@ -3,7 +3,7 @@ import { Bell, CheckCheck, RefreshCw } from "lucide-react";
 import { io } from "socket.io-client";
 import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/session";
 import "./ModulePage.css";
 
 export default function Notifications() {
@@ -19,12 +19,12 @@ export default function Notifications() {
     catch (err) { setError(err.response?.data?.message || "Could not load notifications"); }
     finally { setLoading(false); }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { const timer=setTimeout(load,0);return ()=>clearTimeout(timer); }, [load]);
   useEffect(() => {
     const token = localStorage.getItem("limelight_token");
     if (!token) return undefined;
-    const origin = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/api\/?$/, "");
-    const socket = io(origin, { auth: { token }, transports: ["websocket", "polling"] });
+    const origin = api.defaults.baseURL.replace(/\/api\/?$/, "");
+    const socket = io(origin || window.location.origin, { auth: { token }, transports: ["websocket", "polling"] });
     socket.on("notification:new", (notification) => {
       if (String(notification.user) !== String(user?.id || user?._id)) return;
       setRows((current) => [notification, ...current.filter((item) => item._id !== notification._id)].slice(0, 100));

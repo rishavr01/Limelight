@@ -1,0 +1,413 @@
+.agency,
+.store {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.agency {
+  color: #252936;
+  max-width: 1300px;
+  margin: auto;
+}
+.agency.centre {
+  padding: 4vw;
+}
+.agency article,
+.agency details {
+  padding: 16px;
+  background: white;
+  border: 1px solid #e4dfe0;
+  border-radius: 14px;
+  margin: 12px 0;
+}
+.agency :is(button, select, input, textarea),
+.store :is(button, select, input, textarea) {
+  border: 1px solid #ddd6d6;
+  background: white;
+  border-radius: 9px;
+  padding: 10px;
+  color: #57202a;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 3px;
+}
+.agency :is(button:hover, button[aria-pressed="true"]),
+.store button[aria-pressed="true"] {
+  background: #842b3a;
+  color: white;
+}
+.agency :is(input, textarea, select):focus,
+.store :focus-visible {
+  outline: 2px solid #ae7547;
+}
+.agency label,
+.quote label {
+  display: grid;
+  font-size: 14px;
+  min-width: 0;
+}
+.agency .tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0;
+}
+.agency a {
+  font-weight: bold;
+  color: #842b3a;
+}
+.agency .scroll {
+  overflow: auto;
+}
+.agency table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+}
+.agency :is(th, td) {
+  padding: 10px;
+  border-bottom: 1px solid #eee;
+}
+.agency img {
+  max-width: 100%;
+}
+.agency .builder {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 16px;
+}
+.builder article:first-child button {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+.store {
+  color: #211a1c;
+  overflow: clip;
+}
+.store nav,
+.store section {
+  padding: clamp(34px, 6vw, 108px) 7%;
+  border-bottom: 1px solid #30182120;
+}
+.store nav,
+.store nav > div,
+.store .Hero,
+.store .logos {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3vw;
+}
+.store nav {
+  padding-block: 20px;
+  font-weight: bold;
+  position: sticky;
+  top: 0;
+  background: inherit;
+  z-index: 4;
+}
+.store .brand {
+  font-size: 14px;
+  letter-spacing: 1.5px;
+  max-width: 255px;
+  color: var(--wine);
+}
+.store .brand img {
+  max-height: 60px;
+}
+.store .hamburger {
+  display: none;
+}
+.store h1,
+.store h2 {
+  font-size: clamp(40px, 5.6vw, 106px);
+  letter-spacing: -0.065em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+.store h2 {
+  font-size: clamp(30px, 4vw, 72px);
+  margin-bottom: 22px;
+}
+.store p {
+  max-width: 55ch;
+  margin: 20px 0;
+  font-size: clamp(16px, 1.35vw, 22px);
+  white-space: pre-line;
+}
+.store .Hero {
+  min-height: 76vh;
+  gap: 7vw;
+  background: radial-gradient(ellipse at 80% 80%, #e1af883f, transparent 57%);
+}
+.store .Hero > div:first-child {
+  flex: 1;
+}
+.store .Hero a,
+.store .floating,
+.store .quote button {
+  display: inline-block;
+  background: var(--wine);
+  color: white;
+  padding: 14px 24px;
+  border-radius: 30px;
+  font-weight: 600;
+}
+.store .floating {
+  position: fixed;
+  bottom: 22px;
+  right: 22px;
+  box-shadow: 0 6px 22px #21081142;
+}
+.billboard {
+  cursor: grab;
+  touch-action: pan-y;
+  position: relative;
+  width: 40%;
+  aspect-ratio: 1.65;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--wine);
+  color: #fff3d8;
+  border: 8px solid #32282a;
+  padding: 3%;
+  box-shadow:
+    7px 9px 0 #161014,
+    0 36px 56px #3a1d203f;
+  user-select: none;
+  margin-bottom: 7vw;
+}
+.billboard:after {
+  content: "";
+  position: absolute;
+  left: 44%;
+  width: 12%;
+  bottom: calc(-8vw - 8px);
+  height: 8vw;
+  background: linear-gradient(90deg, #292222, #866e64, #261d1b);
+  border-bottom: 5px solid #261d1b;
+}
+.billboard b {
+  font-size: clamp(26px, 4vw, 80px);
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+}
+.billboard img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.store .Experience,
+.store .Footer {
+  background: var(--wine);
+  color: white;
+}
+.store .Experience h2 {
+  font-size: 12vw;
+}
+.store .tiles,
+.store .quote {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+  gap: 14px;
+}
+.store .tiles > * {
+  padding: 22px;
+  border: 1px solid #3d101f29;
+  border-radius: 12px;
+  transition: transform var(--speed);
+  font-weight: bold;
+}
+.store .tiles > *:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 10px 24px #33111112;
+}
+.store img {
+  max-width: 100%;
+}
+.store .logos {
+  overflow: auto;
+  scroll-snap-type: x mandatory;
+}
+.logos div {
+  min-width: 190px;
+  scroll-snap-align: start;
+}
+.store .viewer {
+  position: fixed;
+  inset: 0;
+  background: #110b0df7;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.viewer button:first-child {
+  position: absolute;
+  right: 20px;
+  top: 20px;
+}
+.viewer img {
+  max-width: 75vw;
+  max-height: 85vh;
+}
+@media (max-width: 760px) {
+  .store nav > div {
+    display: none;
+  }
+  .store .hamburger {
+    display: block;
+  }
+  .store nav .open {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: white;
+    padding: 22px;
+    display: grid;
+  }
+  .store .Hero {
+    flex-direction: column;
+    align-items: start;
+  }
+  .billboard {
+    width: 94%;
+    margin: 22px auto 52px;
+    padding: 18px;
+  }
+  .billboard b {
+    font-size: 9vw;
+  }
+  .agency .builder {
+    display: block;
+  }
+  .store.compact section {
+    padding: 20px;
+  }
+  .agency .tools > * {
+    max-width: 100%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .rise section:not(.Hero) {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 28%;
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0.4;
+      translate: 0 20px;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .store * {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+@media print {
+  body,
+  #root,
+  .erp-layout,
+  .erp-main,
+  .erp-content,
+  .agency,
+  .agency .scroll {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  aside,
+  .erp-header,
+  .agency :is(button, input, select, .tools, details) {
+    display: none !important;
+  }
+  .agency table {
+    font-size: 10px;
+  }
+  .agency tr,
+  .agency img {
+    break-inside: avoid;
+  }
+  .agency thead {
+    display: table-header-group;
+  }
+}
+.store .hamburger {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.store nav .brand {
+  min-width: 0;
+}
+.store .logos > div {
+  scroll-snap-align: start;
+  flex: 0 0 200px;
+}
+.store .logos img {
+  max-height: 100px;
+  display: block;
+}
+.store .viewer {
+  z-index: 12;
+}
+.store .Hero a:focus-visible,
+.store .floating:focus-visible {
+  outline: 3px solid black;
+}
+@media (max-width: 480px) {
+  .store .brand {
+    font-size: 12px;
+  }
+  .store .floating {
+    font-size: 13px;
+    padding: 10px 16px;
+  }
+  .store nav {
+    padding-block: 13px;
+  }
+}
+@media (update: slow) {
+  .billboard {
+    transform: none !important;
+  }
+  .store section {
+    animation: none !important;
+  }
+}
+.section-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+.section-grid > * {
+  min-width: 0;
+}
+.store .tiles > div > button {
+  width: 100%;
+  border: none;
+  background: transparent;
+}
+.viewer figcaption {
+  color: white;
+  text-align: center;
+}
+@media (max-width: 760px) {
+  .section-grid > * {
+    grid-column: span 12 !important;
+  }
+}

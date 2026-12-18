@@ -1,14 +1,12 @@
-
 import React from "react";
 import "./AppLayout.css";
-import {
-  Navigate,
-  Outlet,
-  Route,
-  Routes,
-} from "react-router-dom";
+import "./agency.css";
+import Field from "./Field";
+import { Store, Admin, Enquiries } from "./Store";
+import ModulePage from "./pages/shared/ModulePage";
+import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 
-import { useAuth } from "./context/AuthContext";
+import { useAuth } from "./context/session";
 
 // Authentication
 import Login from "./assets/pages/Login";
@@ -61,6 +59,7 @@ function ProtectedRoute() {
     return <LoadingScreen />;
   }
 
+  if (user?.role === "website_admin") return <Navigate to="/store-admin" replace />;
   if (!user) {
     return <Navigate to="/login" replace />;
   }
@@ -76,6 +75,7 @@ function ProtectedRoute() {
 function RoleDashboard() {
   const { user } = useAuth();
 
+  if (user?.role === "website_admin") return <Navigate to="/store-admin" replace />;
   if (!user) {
     return <Navigate to="/login" replace />;
   }
@@ -97,10 +97,7 @@ function RoleDashboard() {
       return (
         <div className="invalid-role">
           <h2>Access Restricted</h2>
-          <p>
-            Your account role is not recognised.
-            Please contact your system administrator.
-          </p>
+          <p>Your account role is not recognised. Please contact your system administrator.</p>
         </div>
       );
   }
@@ -116,26 +113,40 @@ export default function App() {
 
   return (
     <Routes>
-
-      {/* Login */}
+      {["/", "/about", "/services", "/portfolio", "/contact", "/request-quote"].map((path) => (
+        <Route key={path} path={path} element={<Store />} />
+      ))}
       <Route
-        path="/login"
+        path="/store-admin/login"
         element={
-          user
-            ? <Navigate to="/" replace />
-            : <Login />
+          ["super_admin", "website_admin"].includes(user?.role) ? (
+            <Navigate to="/store-admin" />
+          ) : (
+            <Login website />
+          )
+        }
+      />
+      <Route
+        path="/store-admin"
+        element={
+          ["super_admin", "website_admin"].includes(user?.role) ? (
+            <Admin />
+          ) : (
+            <Navigate to="/store-admin/login" />
+          )
         }
       />
 
+      <Route path="/login" element={user ? <Navigate to="/erp" replace /> : <Login />} />
+
       {/* Protected ERP workspace */}
       <Route element={<ProtectedRoute />}>
-
         {/* Automatic dashboard based on logged-in role */}
-        <Route
-          path="/"
-          element={<RoleDashboard />}
-        />
+        <Route path="/erp" element={<RoleDashboard />} />
 
+        <Route path="/projects" element={<ModulePage module="projects" />} />
+        <Route path="/recce" element={<Field />} />
+        <Route path="/enquiries" element={<Enquiries />} />
         <Route path="/employees" element={<Employees />} />
         <Route path="/attendance" element={<Attendance />} />
         <Route path="/clients" element={<Clients />} />
@@ -156,13 +167,8 @@ export default function App() {
         <Route path="/reports" element={<Reports />} />
 
         {/* Unknown routes */}
-        <Route
-          path="*"
-          element={<Navigate to="/" replace />}
-        />
-
+        <Route path="*" element={<Navigate to="/erp" replace />} />
       </Route>
-
     </Routes>
   );
 }

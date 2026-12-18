@@ -1,0 +1,60 @@
+const Audit = require("../models/AuditLog");
+const cloud = require("cloudinary").v2;
+const { check } = require("./relationships");
+exports.run = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
+exports.audit = (req, action, module, id, details) =>
+  Audit.create({ user: req.user._id, userName: req.user.name, action, module, recordId: id, details });
+exports.upload = require("multer")({
+  limits: { fileSize: 8 * 1024 * 1024, files: 1, fields: 18, fieldSize: 16384 },
+}).single("file");
+exports.photo = async (file, folder, privateFile = false) => {
+  check(
+    file && ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype),
+    "Select a JPEG, PNG or WebP",
+  );
+  if (!process.env.CLOUDINARY_CLOUD_NAME)
+    throw Object.assign(Error("Image storage unavailable"), { status: 503 });
+  return new Promise((resolve, reject) =>
+    cloud.uploader
+      .upload_stream(
+        {
+          folder: "limelight/" + folder,
+          type: privateFile ? "authenticated" : "upload",
+          allowed_formats: ["jpg", "jpeg", "png", "webp"],
+          transformation: [
+            { width: 1920, height: 1920, crop: "limit", quality: "auto", fetch_format: "webp" },
+          ],
+        },
+        (err, result) => (err ? reject(err) : resolve(result)),
+      )
+      .end(file.buffer),
+  );
+};
+exports.privateUrl = (id) => cloud.url(id, { type: "authenticated", secure: true, sign_url: true });
+exports.publicAsset = async (file, folder) => {
+  if (!["Videos", "Documents"].includes(folder)) return photoAsset(file);
+  const video = folder === "Videos";
+  check(
+    file &&
+      (video
+        ? file.mimetype === "video/mp4" && file.buffer.toString("ascii", 4, 8) === "ftyp"
+        : file.mimetype === "application/pdf" && file.buffer.toString("ascii", 0, 5) === "%PDF-"),
+    "Check file type and folder",
+  );
+  check(process.env.CLOUDINARY_CLOUD_NAME, "Storage is unavailable");
+  const options = {
+    folder: "limelight/website/" + folder,
+    resource_type: video ? "video" : "image",
+    allowed_formats: [video ? "mp4" : "pdf"],
+  };
+  if (video) options.transformation = [{ width: 1280, height: 1280, crop: "limit", quality: "auto" }];
+  const result = await new Promise((resolve, reject) =>
+    cloud.uploader
+      .upload_stream(options, (err, value) => (err ? reject(err) : resolve(value)))
+      .end(file.buffer),
+  );
+  return { ...result, kind: video ? "video" : "document" };
+};
+async function photoAsset(file) {
+  return { ...(await exports.photo(file, "website")), kind: "image" };
+}

@@ -15,6 +15,7 @@ const generateToken = (user) => {
   return jwt.sign(
     {
       id: user._id,
+      issuedMs:Date.now(),
       role: user.role
     },
     process.env.JWT_SECRET,
@@ -70,6 +71,8 @@ const login = async (req, res) => {
       });
     }
 
+    if(req.body.website ? !["website_admin","super_admin"].includes(user.role) : user.role==="website_admin")return res.status(403).json({message:"Use the correct sign-in portal"})
+    if(req.body.website)await require('../models/AuditLog').create({user:user.id,userName:user.name,module:"website",action:"SIGN_IN"})
     user.lastLogin = new Date();
     await user.save();
     loginAttempts.delete(attemptKey);
@@ -85,7 +88,7 @@ const login = async (req, res) => {
         employeeId: user.employeeId,
         name: user.name,
         email: user.email,
-        role: user.role,
+        role: user.role,websitePermissions:user.websitePermissions,
         department: user.department,
         designation: user.designation,
         profileImage: user.profileImage,

@@ -1,6 +1,7 @@
 const User = require("../models/User");
 const Attendance = require("../models/Attendance");
 const WorkOrder = require("../models/WorkOrder");
+const Outlet=require("../models/Outlet");
 const InventoryItem = require("../models/InventoryItem");
 const CashTransaction = require("../models/CashTransaction");
 const SalaryRecord = require("../models/SalaryRecord");
@@ -44,8 +45,14 @@ module.exports = async function getReport(req, res, next) {
       if (req.user.role === "employee") filter.assignedEmployees = req.user._id;
       if (req.user.role === "office_admin") filter.createdBy = req.user._id;
       if (dateConstraint) filter.createdAt = dateConstraint;
-      const records = await WorkOrder.find(filter).populate("client", "companyName").sort({ createdAt: -1 }).limit(5000).lean();
-      rows = records.map((record) => ({ workOrderNo: record.workOrderNo, project: record.projectName, client: record.client?.companyName || "", state: record.state || "", city: record.city || "", category: record.category, status: record.status, budget: record.budget, deadline: record.deadline || "", createdAt: record.createdAt }));
+      const records = await WorkOrder.find(filter).populate("outlet","name").populate("client", "companyName").sort({ createdAt: -1 }).limit(5000).lean();
+      const byOrder=new Map()
+      for(const site of await Outlet.find({workOrder:{$in:records.map(r=>r._id)}}).select("name workOrder").lean()){
+       const key=String(site.workOrder)
+       if(!byOrder.has(key))byOrder.set(key,[])
+       byOrder.get(key).push(site.name)
+      }
+      rows = records.map((record) => ({ outlet:[...new Set([record.outlet?.name,...(record.outlets||[]).map(o=>o.name),...(byOrder.get(String(record._id))||[])].filter(Boolean))].join(", "),workOrderNo: record.workOrderNo, project: record.projectName, client: record.client?.companyName || "", state: record.state || "", city: record.city || "", category: record.category, status: record.status, budget:req.user.role==="employee"?undefined:record.budget, deadline: record.deadline || "", createdAt: record.createdAt }));
     } else if (kind === "inventory") {
       const records = await InventoryItem.find({}).sort({ name: 1 }).limit(5000).lean();
       rows = records.map((record) => ({ sku: record.sku, product: record.name, category: record.category, quantity: record.quantity, unit: record.unit, unitCost: record.purchasePrice, stockValue: Number((record.quantity * record.purchasePrice).toFixed(2)), lowStock: record.quantity <= record.minimumStock, location: record.location || "" }));
@@ -62,7 +69,7 @@ module.exports = async function getReport(req, res, next) {
       rows = records.map((record) => ({ employeeId: record.employee?.employeeId || "", employee: record.employee?.name || "", payPeriod: record.payPeriod, grossPay: record.grossPay, advance: record.advance, deductions: record.deductions, netPay: record.netPay, status: record.status, paymentDate: record.paymentDate || "" }));
     } else if (kind === "invoices") {
       const records = await Invoice.find(dateConstraint ? { createdAt: dateConstraint } : {}).populate("client", "companyName").sort({ createdAt: -1 }).limit(5000).lean();
-      rows = records.map((record) => ({ invoiceNumber: record.invoiceNumber, client: record.client?.companyName || "", description: record.description, issueDate: record.issueDate, dueDate: record.dueDate || "", subtotal: record.subtotal, taxAmount: record.taxAmount, total: record.totalAmount, paid: record.paidAmount, outstanding: record.outstandingAmount, status: record.status }));
+      rows = records.map((record) => ({ outlet:record.snapshot?.name||"",invoiceNumber: record.invoiceNumber, client: record.client?.companyName || "", description: record.description, issueDate: record.issueDate, dueDate: record.dueDate || "", subtotal: record.subtotal, taxAmount: record.taxAmount, total: record.totalAmount, paid: record.paidAmount, outstanding: record.outstandingAmount, status: record.status }));
       summary = { invoiced: Number(rows.reduce((sum, row) => sum + row.total, 0).toFixed(2)), collected: Number(rows.reduce((sum, row) => sum + row.paid, 0).toFixed(2)), outstanding: Number(rows.reduce((sum, row) => sum + row.outstanding, 0).toFixed(2)) };
     }
     res.json({ success: true, data: rows, summary, limit: 5000 });

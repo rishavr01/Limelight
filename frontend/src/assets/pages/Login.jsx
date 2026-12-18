@@ -1,10 +1,11 @@
 
 import React, { useState } from "react";
 import { Eye, EyeOff, LockKeyhole, Mail, ArrowRight, ShieldCheck } from "lucide-react";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/session";
 import "./Login.css";
 
-export default function Login() {
+const year = new Date().getFullYear();
+export default function Login({website=false}) {
   const { login } = useAuth();
 
   const [form, setForm] = useState({
@@ -35,8 +36,8 @@ export default function Login() {
 
     try {
       setLoading(true);
-      await login(form.email.trim(), form.password);
-      window.location.href = "/";
+      await login(form.email.trim(), form.password,website);
+      window.location.href = website?"/store-admin":"/erp";
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -61,7 +62,7 @@ export default function Login() {
           </div>
 
           <div className="login-brand-message">
-            <span className="login-eyebrow">BUSINESS MANAGEMENT SYSTEM</span>
+            <span className="login-eyebrow">{website?"WEBSITE MANAGEMENT CENTRE":"BUSINESS MANAGEMENT SYSTEM"}</span>
             <h1>One platform.<br />Complete control.</h1>
             <p>
               Manage your workforce, advertising projects, inventory,
@@ -85,7 +86,7 @@ export default function Login() {
 
           <div className="login-heading">
             <span>WELCOME BACK</span>
-            <h2>Sign in to your account</h2>
+            <h2>{website?"Website administrator sign in":"Sign in to your account"}</h2>
             <p>Enter your registered credentials to continue.</p>
           </div>
 
@@ -154,7 +155,7 @@ export default function Login() {
           </div>
 
           <p className="login-copyright">
-            © {new Date().getFullYear()} LIMELIGHT Advertising & Marketing Network
+            © {year} LIMELIGHT Advertising & Marketing Network
           </p>
         </div>
       </section>

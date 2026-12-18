@@ -14,6 +14,7 @@ const dashboardConfig = {
     subtitle: "Complete overview of your business operations.",
     modules: [
       ["Employees", "employees", Users],
+      ["Projects","projects",Building2],["Website enquiries","enquiries",FileText],
       ["Clients", "clients", Building2],
       ["Work Orders", "work-orders", ClipboardList],
       ["Inventory", "inventory", Package],
@@ -33,6 +34,7 @@ const dashboardConfig = {
     subtitle: "Monitor office operations and project activities.",
     modules: [
       ["Employees", "employees", Users],
+      ["Projects","projects",Building2],["Website enquiries","enquiries",FileText],
       ["Clients", "clients", Building2],
       ["Work Orders", "work-orders", ClipboardList],
       ["Payroll", "payroll", Wallet],
@@ -95,7 +97,7 @@ export default function Dashboard({ mode = "super_admin" }) {
   };
 
   useEffect(() => {
-    loadDashboard();
+    const timer=setTimeout(loadDashboard,0);return ()=>clearTimeout(timer);
   }, []);
 
   const getCount = (module) => {
@@ -131,8 +133,8 @@ export default function Dashboard({ mode = "super_admin" }) {
       )}
 
       <div className="dashboard-stats-grid">
-        {config.modules.map(([label, module, Icon]) => (
-          <div className="dashboard-stat-card" key={module}>
+        {[...config.modules,...stats.filter(s=>s.label).map(s=>[s.label,s.module,MapPinned])].map(([label, module, Icon]) => (
+          <a href={"/"+(module==="leave-requests"?"leave":module==="stock-transactions"?"stock-movements":module==="cash-transactions"?"cash-flow":module)} className="dashboard-stat-card" key={module}>
             <div className="dashboard-stat-top">
               <span>{label}</span>
               <div className="dashboard-stat-icon">
@@ -147,7 +149,7 @@ export default function Dashboard({ mode = "super_admin" }) {
             <span className="dashboard-stat-caption">
               Total {label.toLowerCase()} records
             </span>
-          </div>
+          </a>
         ))}
       </div>
 
@@ -179,7 +181,7 @@ export default function Dashboard({ mode = "super_admin" }) {
                 {recentOrders.map((order) => (
                   <tr key={order._id}>
                     <td>
-                      <strong>{order.title}</strong>
+                      <strong>{order.projectName} · {order.outlet?.name||order.workOrderNo}</strong>
                     </td>
                     <td>
                       <span className={`dashboard-status ${order.status}`}>

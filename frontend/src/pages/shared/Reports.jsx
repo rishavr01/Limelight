@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Download, Printer, RefreshCw } from "lucide-react";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/session";
 import api from "../../services/api";
 import "./ModulePage.css";
 

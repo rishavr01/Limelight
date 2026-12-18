@@ -1,12 +1,12 @@
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Users, ClipboardList, Building2, MapPin,
   Package, Truck, ShieldCheck, Menu, X,
   LogOut, ChevronDown, ClipboardCheck, BriefcaseBusiness, Boxes, Banknote, FileText, CreditCard, Bell, BarChart3, ShoppingCart
 } from "lucide-react";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/session";
 import api from "../services/api";
 import "./DashboardLayout.css";
 
@@ -14,10 +14,14 @@ const navigation = [
   {
     title: "MAIN MENU",
     items: [
-      { label: "Overview", path: "/", icon: LayoutDashboard },
+      { label: "Overview", path: "/erp", icon: LayoutDashboard },
       { label: "Employees", path: "/employees", icon: Users, roles: ["super_admin", "office_admin", "godown_admin"] },
       { label: "Attendance", path: "/attendance", icon: ClipboardCheck },
       { label: "Work Orders", path: "/work-orders", icon: ClipboardList },
+      {label:"Projects",path:"/projects",icon:BriefcaseBusiness,roles:["super_admin","office_admin"]},
+      {label:"Recce",path:"/recce",icon:MapPin,roles:["super_admin","office_admin","employee"]},
+      {label:"Website enquiries",path:"/enquiries",icon:FileText,roles:["super_admin","office_admin"]},
+      {label:"Website management",path:"/store-admin",icon:LayoutDashboard,roles:["super_admin"]},
       { label: "Clients", path: "/clients", icon: Building2, roles: ["super_admin", "office_admin"] },
       { label: "Locations", path: "/locations", icon: MapPin, roles: ["super_admin", "office_admin"] },
       { label: "Outlets", path: "/outlets", icon: Building2, roles: ["super_admin", "office_admin"] },
@@ -43,7 +47,8 @@ const navigation = [
 ];
 
 const pageNames = {
-  "/": "Overview",
+  "/erp": "Overview",
+  "/projects":"Projects", "/enquiries":"Website enquiries", "/recce":"Recce / Site Measurement",
   "/employees": "Employees",
   "/attendance": "Attendance",
   "/work-orders": "Work Orders",
@@ -97,9 +102,7 @@ export default function DashboardLayout({ children }) {
   const displayName = user?.name || "Team Member";
   const role = (user?.role || "employee").replaceAll("_", " ");
 
-  useEffect(() => {
-    if (user?.isFirstLogin) setPasswordOpen(true);
-  }, [user?.isFirstLogin]);
+
 
   return (
     <div className="erp-layout">
@@ -150,7 +153,7 @@ export default function DashboardLayout({ children }) {
                   <NavLink
                     key={item.path}
                     to={item.path}
-                    end={item.path === "/"}
+                    end={item.path === "/erp"}
                     onClick={() => setSidebarOpen(false)}
                     className={({ isActive }) =>
                       `nav-link ${isActive ? "active" : ""}`
@@ -233,7 +236,7 @@ export default function DashboardLayout({ children }) {
           {children || <Outlet />}
         </main>
       </div>
-      {passwordOpen && <div className="password-modal-backdrop" onMouseDown={(event) => { if (!user?.isFirstLogin && event.target === event.currentTarget) setPasswordOpen(false); }}><form className="password-modal" onSubmit={handleChangePassword}><h2>Change password</h2><p>Use at least 12 characters. You must sign in again after saving.</p>{[["currentPassword", "Current password"], ["newPassword", "New password"], ["confirmPassword", "Confirm new password"]].map(([name, label]) => <label key={name}>{label}<input type="password" autoComplete={name === "currentPassword" ? "current-password" : "new-password"} minLength={name === "currentPassword" ? undefined : 12} required value={passwordForm[name]} onChange={(event) => setPasswordForm((form) => ({ ...form, [name]: event.target.value }))} /></label>)}{passwordError && <div className="password-modal-error">{passwordError}</div>}<footer>{!user?.isFirstLogin && <button type="button" className="password-cancel" onClick={() => setPasswordOpen(false)}>Cancel</button>}<button type="submit" className="password-save" disabled={passwordSaving}>{passwordSaving ? "Saving..." : "Update password"}</button></footer></form></div>}
+      {(passwordOpen||user?.isFirstLogin) && <div className="password-modal-backdrop" onMouseDown={(event) => { if (!user?.isFirstLogin && event.target === event.currentTarget) setPasswordOpen(false); }}><form className="password-modal" onSubmit={handleChangePassword}><h2>Change password</h2><p>Use at least 12 characters. You must sign in again after saving.</p>{[["currentPassword", "Current password"], ["newPassword", "New password"], ["confirmPassword", "Confirm new password"]].map(([name, label]) => <label key={name}>{label}<input type="password" autoComplete={name === "currentPassword" ? "current-password" : "new-password"} minLength={name === "currentPassword" ? undefined : 12} required value={passwordForm[name]} onChange={(event) => setPasswordForm((form) => ({ ...form, [name]: event.target.value }))} /></label>)}{passwordError && <div className="password-modal-error">{passwordError}</div>}<footer>{!user?.isFirstLogin && <button type="button" className="password-cancel" onClick={() => setPasswordOpen(false)}>Cancel</button>}<button type="submit" className="password-save" disabled={passwordSaving}>{passwordSaving ? "Saving..." : "Update password"}</button></footer></form></div>}
     </div>
   );
 }

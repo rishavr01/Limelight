@@ -40,7 +40,7 @@ router.get("/:workOrderId", async (req, res, next) => {
     const workOrder = await WorkOrder.findById(req.params.workOrderId).select("assignedEmployees createdBy");
     if (!workOrder) return res.status(404).json({ success: false, message: "Work order not found" });
     const isAssigned = workOrder.assignedEmployees.some((employee) => String(employee) === String(req.user._id));
-    if (!["super_admin", "office_admin", "godown_admin"].includes(req.user.role) && !isAssigned) return res.status(403).json({ success: false, message: "You do not have permission to view these images" });
+    if (!["super_admin", "office_admin"].includes(req.user.role) && !isAssigned) return res.status(403).json({ success: false, message: "You do not have permission to view these images" });
     const images = await WorkImage.find({ workOrder: workOrder._id }).populate("uploadedBy", "name role").sort({ createdAt: -1 });
     res.json({ success: true, data: images });
   } catch (error) { next(error); }
@@ -57,6 +57,7 @@ router.post("/:workOrderId", upload.array("images", 10), async (req, res, next) 
     const workOrder = await WorkOrder.findById(req.params.workOrderId);
     if (!workOrder) return res.status(404).json({ success: false, message: "Work order not found" });
     const isAssigned = workOrder.assignedEmployees.some((employee) => String(employee) === String(req.user._id));
+    if(outlet&&!workOrder.outlet?.equals(outlet)&&!await require('../models/Outlet').exists({_id:outlet,workOrder:workOrder.id}))return res.sendStatus(400)
     if (!["super_admin", "office_admin"].includes(req.user.role) && !isAssigned) return res.status(403).json({ success: false, message: "You do not have permission to upload to this work order" });
 
     for (const file of req.files) {
@@ -65,7 +66,7 @@ router.post("/:workOrderId", upload.array("images", 10), async (req, res, next) 
     }
     const records = await WorkImage.insertMany(uploaded.map((file, index) => ({
       workOrder: workOrder._id,
-      outlet: outlet || undefined,
+      outlet: outlet || workOrder.outlet,
       category,
       url: file.secure_url,
       publicId: file.public_id,
@@ -91,6 +92,7 @@ router.delete("/:workOrderId/:imageId", async (req, res, next) => {
   try {
     const image = await WorkImage.findOne({ _id: req.params.imageId, workOrder: req.params.workOrderId });
     if (!image) return res.status(404).json({ success: false, message: "Image not found" });
+    if(["employee","godown_admin"].includes(req.user.role)&&!await WorkOrder.exists({_id:image.workOrder,assignedEmployees:req.user.id}))return res.sendStatus(403)
     const isOwner = String(image.uploadedBy) === String(req.user._id);
     if (!isOwner && req.user.role !== "super_admin" && req.user.role !== "office_admin") return res.status(403).json({ success: false, message: "You do not have permission to delete this image" });
     await cloudinary.uploader.destroy(image.publicId);
