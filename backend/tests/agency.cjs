@@ -99,8 +99,18 @@ async function test() {
   const overview = await call("site/overview",web);
   assert.equal(overview.live,null);
   assert.equal(overview.enquiries,undefined);
+  const noStorage=new FormData();
+  noStorage.append("folder","Homepage");
+  noStorage.append("file",new Blob([Buffer.from("not-an-image")],{type:"image/jpeg"}),"storage-check.jpg");
+  const storageResponse=await fetch(base+"/api/site/media",{method:"POST",headers:{Authorization:"Bearer "+web},body:noStorage});
+  const storageError=await storageResponse.json();
+  assert.equal(storageResponse.status,503);
+  assert.equal(storageError.code,"MEDIA_STORAGE_UNAVAILABLE");
+  console.log("POST /api/site/media without Cloudinary configuration returns explicit 503");
   // Stub only the provider boundary. Exercise real multipart handling, DB and permissions.
   process.env.CLOUDINARY_CLOUD_NAME = "isolated";
+  process.env.CLOUDINARY_API_KEY = "isolated-test-key";
+  process.env.CLOUDINARY_API_SECRET = "isolated-test-secret";
   require("cloudinary").v2.uploader.upload_stream = (options, callback) =>
     new (require("stream").Writable)({
       write(chunk, enc, next) {

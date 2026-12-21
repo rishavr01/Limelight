@@ -1,5 +1,6 @@
 import React, { Suspense } from "react";
 import "./AppLayout.css";
+import "./introduction.css";
 import "./agency.css";
 import { pages } from "./storeContent";
 import { Store } from "./Store";
@@ -44,11 +45,10 @@ const Purchases = React.lazy(() => import("./pages/shared/Purchases"));
 // Loading screen
 function LoadingScreen() {
   return (
-    <div className="loading-screen">
+    <div className="loading-screen" aria-label="Loading website">
       <div className="loading-content">
-        <div className="loading-spinner"></div>
-        <h2>LIMELIGHT ERP</h2>
-        <p>Loading your workspace...</p>
+        <div className="loading-architecture" aria-hidden="true"><span/><span/><span/><i/></div>
+        <h2>LIMELIGHT</h2>
       </div>
     </div>
   );

@@ -153,7 +153,9 @@ async function run() {
       await mobile.waitForLoadState("networkidle");
       for (const width of [320, 360, 390, 414, 768, 1024, 1440, 1920]) {
         await mobile.setViewportSize({ width, height: 900 });
-        check(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tab + " fits " + width);
+        const fits = await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+        check(fits, tab + " fits " + width);
+        if (!fits) console.log("  overflow elements:", await mobile.evaluate(() => [...document.querySelectorAll("body *")].map(el=>({tag:el.tagName,cls:typeof el.className==="string"?el.className:"",label:el.getAttribute("aria-label")||el.getAttribute("title")||el.getAttribute("name")||"",right:Math.round(el.getBoundingClientRect().right),width:Math.round(el.getBoundingClientRect().width),parents:(()=>{const rows=[];for(let p=el.parentElement;p&&rows.length<4;p=p.parentElement)rows.push({tag:p.tagName,cls:typeof p.className==="string"?p.className:"",width:Math.round(p.getBoundingClientRect().width),scroll:p.scrollWidth});return rows})()})).filter(row=>row.right>innerWidth+1).sort((a,b)=>b.right-a.right).slice(0,8)));
       }
       await mobile.setViewportSize({ width: 390, height: 844 });
     }

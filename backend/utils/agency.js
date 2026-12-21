@@ -1,6 +1,9 @@
 const Audit = require("../models/AuditLog");
 const cloud = require("cloudinary").v2;
 const { check } = require("./relationships");
+const requireCloudinary = () => {
+  if(!["CLOUDINARY_CLOUD_NAME","CLOUDINARY_API_KEY","CLOUDINARY_API_SECRET"].every(key=>process.env[key]))throw Object.assign(new Error("Media storage is not configured"),{status:503,code:"MEDIA_STORAGE_UNAVAILABLE"});
+};
 exports.run = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
 exports.audit = (req, action, module, id, details) =>
   Audit.create({ user: req.user._id, userName: req.user.name, action, module, recordId: id, details });
@@ -12,8 +15,7 @@ exports.photo = async (file, folder, privateFile = false) => {
     file && ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype),
     "Select a JPEG, PNG or WebP",
   );
-  if (!process.env.CLOUDINARY_CLOUD_NAME)
-    throw Object.assign(Error("Image storage unavailable"), { status: 503 });
+  requireCloudinary();
   return new Promise((resolve, reject) =>
     cloud.uploader
       .upload_stream(
@@ -31,7 +33,7 @@ exports.photo = async (file, folder, privateFile = false) => {
   );
 };
 exports.privatePdf = async file => {
-  check(process.env.CLOUDINARY_CLOUD_NAME,"Storage unavailable");
+  requireCloudinary();
   return new Promise((resolve,reject)=>cloud.uploader.upload_stream({
     folder:"limelight/enquiries",type:"authenticated",resource_type:"raw",public_id:require("node:crypto").randomUUID()+".pdf"
   },(err,result)=>err?reject(err):resolve(result)).end(file.buffer));
@@ -39,7 +41,7 @@ exports.privatePdf = async file => {
 exports.privateUrl = (id,kind) => cloud.url(id, { resource_type:kind==="pdf"?"raw":"image", type:"authenticated", secure:true, sign_url:true });
 exports.publicAsset = async (file, folder) => {
   if(folder==="Models"){
-    check(process.env.CLOUDINARY_CLOUD_NAME,"Storage is unavailable");
+    requireCloudinary();
     const result=await new Promise((resolve,reject)=>cloud.uploader.upload_stream({
       resource_type:"raw",folder:"limelight/website/Models",public_id:require("node:crypto").randomUUID()+".glb"
     },(err,value)=>err?reject(err):resolve(value)).end(file.buffer));
@@ -54,7 +56,7 @@ exports.publicAsset = async (file, folder) => {
         : file.mimetype === "application/pdf" && file.buffer.toString("ascii", 0, 5) === "%PDF-"),
     "Check file type and folder",
   );
-  check(process.env.CLOUDINARY_CLOUD_NAME, "Storage is unavailable");
+  requireCloudinary();
   const options = {
     folder: "limelight/website/" + folder,
     resource_type: video ? "video" : "image",

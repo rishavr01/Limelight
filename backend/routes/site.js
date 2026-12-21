@@ -406,6 +406,13 @@ router.post(
       if(section.environmentSpeed!=null)check(Number.isFinite(Number(section.environmentSpeed))&&Number(section.environmentSpeed)>=.25&&Number(section.environmentSpeed)<=3,"Invalid environment speed");
       if(section.creativeDuration!=null)check(Number.isFinite(Number(section.creativeDuration))&&Number(section.creativeDuration)>=8000&&Number(section.creativeDuration)<=120000,"Invalid creative duration");
     }
+    for(const section of content.sections){
+      for(const key of ["imageOpacity","imageBrightness"])if(section[key]!=null)check(Number.isFinite(Number(section[key]))&&Number(section[key])>=0&&Number(section[key])<=150,"Invalid image adjustment");
+      if(section.imageZoom!=null)check(Number.isFinite(Number(section.imageZoom))&&Number(section.imageZoom)>=100&&Number(section.imageZoom)<=180,"Invalid image crop zoom");
+      for(const key of ["imageWidth","imageHeight"])if(section[key])check(/^\d{1,4}$/.test(String(section[key]))&&Number(section[key])<=3000,"Invalid image dimension");
+      if(section.imageFit!=null)check(["cover","contain","fill"].includes(section.imageFit),"Invalid image fit");
+      if(section.imagePosition!=null)check(["center","top","bottom","left","right"].includes(section.imagePosition),"Invalid image position");
+    }
     const slugs = new Set();
     for (const section of content.sections.filter((row) => ["Product", "Portfolio"].includes(row.kind))) {
       if (!section.slug) continue;

@@ -3,10 +3,12 @@ import React, { useEffect, useState, useRef } from "react";
 import { useAuth } from "./context/session";
 import { erpApi, websiteApi } from "./services/api";
 import { Downloads } from "./Downloads";
+import { uploadMedia } from "./mediaUpload";
 const Importer = React.lazy(() => import("./Media").then(m => ({ default: m.Importer })));
 const Library = React.lazy(() => import("./Media").then(m => ({ default: m.Library })));
 import { Preview, Comparison } from "./Preview";
 import { Store } from "./Store";
+import { Introduction } from "./Introduction";
 import { initial, pages, itemSlug, msg } from "./storeContent";
 import choices from "../../backend/utils/design.json";
 function DesignOptions({keys, value, set}) {
@@ -55,6 +57,16 @@ function Fields({ fields, value, set }) {
           {k}
           {["hideDesktop", "hideMobile"].includes(k) ? (
             <input type="checkbox" checked={!!value[k]} onChange={(e) => set({ ...value, [k]: e.target.checked })} />
+          ) : k==="imageFit" ? (
+            <select value={value[k]||"cover"} onChange={e=>set({...value,[k]:e.target.value})}><option>cover</option><option>contain</option><option>fill</option></select>
+          ) : k==="imagePosition" ? (
+            <select value={value[k]||"center"} onChange={e=>set({...value,[k]:e.target.value})}><option>center</option><option>top</option><option>bottom</option><option>left</option><option>right</option></select>
+          ) : ["imageOpacity","imageBrightness"].includes(k) ? (
+            <input type="range" min="0" max="150" value={value[k]??100} onChange={e=>set({...value,[k]:Number(e.target.value)})}/>
+          ) : k==="imageZoom" ? (
+            <input type="range" min="100" max="180" value={value[k]??100} onChange={e=>set({...value,[k]:Number(e.target.value)})}/>
+          ) : ["imageWidth","imageHeight"].includes(k) ? (
+            <input type="number" min="0" max="3000" value={value[k]||""} onChange={e=>set({...value,[k]:e.target.value})}/>
           ) : ["questions","overview","features","process","text", "footerLinks", "navigation", "notes", "description", "intro"].includes(k) ? (
             <textarea
               aria-label={k}
@@ -65,16 +77,16 @@ function Fields({ fields, value, set }) {
           ) : (
             <input
               step={k.endsWith("Intensity") ? "any" : undefined}
-              min={["environmentDuration"].includes(k) ? 40 : ["environmentSpeed"].includes(k) ? 0.25 : ["creativeDuration"].includes(k) ? 8000 : ["logoHeight", "mobileLogoHeight", "heroLogoHeight", "footerLogoHeight"].includes(k) ? 12 : ["logoWidth", "mobileLogoWidth", "heroLogoWidth", "footerLogoWidth"].includes(k) ? 24 : ["logoGap", "mobileLogoGap", "heroLogoGap", "footerLogoGap", "animationDelay", "logoAnimationDelay"].includes(k) ? 0 : ["duration", "speed", "animationDuration", "logoAnimationDuration"].includes(k) ? 1 : ["animationIntensity", "logoAnimationIntensity"].includes(k) ? 0 : undefined}
-              max={["environmentDuration"].includes(k)?600:["environmentSpeed"].includes(k)?3:["creativeDuration"].includes(k)?120000:["logoHeight", "mobileLogoHeight", "heroLogoHeight", "footerLogoHeight"].includes(k) ? 180 : ["logoWidth", "mobileLogoWidth", "heroLogoWidth", "footerLogoWidth"].includes(k) ? 600 : ["logoGap", "mobileLogoGap", "heroLogoGap", "footerLogoGap"].includes(k) ? 100 : ["animationIntensity", "logoAnimationIntensity"].includes(k) ? 1.5 : undefined}
+              min={["environmentDuration"].includes(k) ? 40 : ["environmentSpeed"].includes(k) ? 0.25 : ["creativeDuration"].includes(k) ? 8000 : k==="introDuration"?1200:k==="introZoom"?100:k==="introOverlay"?0:k==="introLogoWidth"?80:["logoHeight", "mobileLogoHeight", "heroLogoHeight", "footerLogoHeight"].includes(k) ? 12 : ["logoWidth", "mobileLogoWidth", "heroLogoWidth", "footerLogoWidth"].includes(k) ? 24 : ["logoGap", "mobileLogoGap", "heroLogoGap", "footerLogoGap", "animationDelay", "logoAnimationDelay"].includes(k) ? 0 : ["duration", "speed", "animationDuration", "logoAnimationDuration"].includes(k) ? 1 : ["animationIntensity", "logoAnimationIntensity"].includes(k) ? 0 : undefined}
+              max={["environmentDuration"].includes(k)?600:["environmentSpeed"].includes(k)?3:["creativeDuration"].includes(k)?120000:k==="introDuration"?8000:k==="introZoom"?130:k==="introOverlay"?80:k==="introLogoWidth"?520:["logoHeight", "mobileLogoHeight", "heroLogoHeight", "footerLogoHeight"].includes(k) ? 180 : ["logoWidth", "mobileLogoWidth", "heroLogoWidth", "footerLogoWidth"].includes(k) ? 600 : ["logoGap", "mobileLogoGap", "heroLogoGap", "footerLogoGap"].includes(k) ? 100 : ["animationIntensity", "logoAnimationIntensity"].includes(k) ? 1.5 : undefined}
               type={
                 {
-                  logoHeight: "number", logoWidth: "number", logoGap: "number", mobileLogoHeight: "number", mobileLogoWidth: "number", mobileLogoGap: "number", heroLogoHeight: "number", heroLogoWidth: "number", heroLogoGap: "number", footerLogoHeight: "number", footerLogoWidth: "number", footerLogoGap: "number", duration: "number", speed: "number", animationDuration: "number", animationDelay: "number", animationIntensity: "number", logoAnimationDuration: "number", logoAnimationDelay: "number", logoAnimationIntensity: "number", environmentDuration:"number", environmentSpeed:"number", creativeDuration:"number",
+                  logoHeight: "number", logoWidth: "number", logoGap: "number", mobileLogoHeight: "number", mobileLogoWidth: "number", mobileLogoGap: "number", heroLogoHeight: "number", heroLogoWidth: "number", heroLogoGap: "number", footerLogoHeight: "number", footerLogoWidth: "number", footerLogoGap: "number", duration: "number", speed: "number", animationDuration: "number", animationDelay: "number", animationIntensity: "number", logoAnimationDuration: "number", logoAnimationDelay: "number", logoAnimationIntensity: "number", environmentDuration:"number", environmentSpeed:"number", creativeDuration:"number",introDuration:"number",introZoom:"number",introOverlay:"number",introLogoWidth:"number",
                   followUp: "date",
                   recceDate: "date",
                   password: "password",
                   email: "email",
-                  color: "color",deep:"color",ink:"color",gold:"color",
+                  color: "color",deep:"color",ink:"color",gold:"color",introBackground:"color",
                   background: k === "background" && value.sections ? "color" : "text",
                 }[k] || "text"
               }
@@ -323,6 +335,7 @@ export function Admin() {
     [logoPreview, setLogoPreview] = useState(false),
     drag = useRef();
   const [copied,setCopied]=useState(null);
+  const [directUpload,setDirectUpload]=useState("");
   const saved=versions[0]?.content || initial;
   const dirty=JSON.stringify(saved)!==JSON.stringify(site);
   useEffect(()=>{
@@ -461,9 +474,34 @@ export function Admin() {
   }
   const sections = site.sections,
     active = sections[section];
+  const directMediaKeys=active?["image",...(active.kind==="Hero"?["mobileImage","beforeImage","extraImage","extraImage2","video","model"]: ["Portfolio","Product","Comparison","Gallery","Video","Simulator"].includes(active.kind)?["mobileImage","beforeImage","extraImage","extraImage2","extraVideo","video"]:active.kind==="Materials"?Array.from({length:8},(_,i)=>"sample"+i):["mobileImage","extraImage"])]:[];
   const previewPaths = ["/",...new Set(sections.map(s=>s.page).filter(p=>p?.startsWith("/pages/"))), ...Object.keys(pages), ...site.sections.filter(t=>t.kind==="Services" && !t.disabled).flatMap(t=>t.text.split("\n").filter(Boolean).map(name=>"/services/"+itemSlug({heading:name}))), ...new Set(site.sections.filter(section => ["Product", "Portfolio"].includes(section.kind) && !section.disabled).map(section => `/${section.kind === "Product" ? "services" : "portfolio"}/${itemSlug(section)}`))];
   function update(v) {
     change({ ...site, sections: sections.map((s, i) => (i === section ? v : s)) });
+  }
+  async function uploadSectionAsset(file,key){
+    if(!file||!can("media")){say("Media upload permission is required.");return}
+    const folder=active?.kind==="Portfolio"?"Portfolio":active?.kind==="Product"||active?.kind==="Services"?"Services":active?.kind==="Workshop"||active?.kind==="Machinery"?"Workshop":key==="model"?"Models":key.toLowerCase().includes("video")||key==="video"?"Videos":"Homepage";
+    try{
+      setDirectUpload(`${file.name} · 0%`);
+      const response=await uploadMedia(file,folder,progress=>setDirectUpload(`${file.name} · ${progress}`));
+      const media=response.data||response;
+      update({...active,[key]:media.url,...(key==="image"?{alt:media.alt||active.alt||""}:{})});
+      setDirectUpload(`${file.name} · uploaded to Media Library`);
+      say("Asset uploaded and added to the current draft. Save and publish to make it public.");
+    }catch(error){setDirectUpload("");say(error.response?.data?.message||`Upload failed (${error.response?.status||"network"}). Check media credentials and backend logs.`)}
+  }
+  async function uploadIntroductionAsset(file,key){
+    if(!file||!can("media")){say("Media upload permission is required.");return}
+    const folder=key.toLowerCase().includes("video")?"Videos":key==="introModel"?"Models":"Homepage";
+    try{
+      setDirectUpload(`${file.name} · 0%`);
+      const response=await uploadMedia(file,folder,progress=>setDirectUpload(`${file.name} · ${progress}`));
+      const media=response.data||response;
+      change({...site,[key]:media.url});
+      setDirectUpload(`${file.name} · uploaded to Media Library`);
+      say("Introduction asset added to the draft. Save and publish to make it live.");
+    }catch(error){setDirectUpload("");say(error.response?.data?.message||`Upload failed (${error.response?.status||"network"}). Check media credentials and backend logs.`)}
   }
   function move(from, to) {
     if (!sections[from] || !sections[to]) return;
@@ -477,7 +515,7 @@ export function Admin() {
     change({ ...site, sections: [...sections, { heading: "", text: "", ...s }] });
     show("Builder");
   }
-  const assetKeys = [...Array.from({length:8},(_,i)=>"sample"+i),"model","mobileImage","beforeImage","extraImage","extraImage2","extraVideo","logo", "loginLogo", "mobileLogo", "heroLogo", "footerLogo", "favicon", "image", "video", "document"];
+  const assetKeys = [...Array.from({length:8},(_,i)=>"sample"+i),"model","mobileImage","beforeImage","extraImage","extraImage2","extraVideo","logo", "loginLogo", "mobileLogo", "heroLogo", "footerLogo", "favicon", "image", "video", "document", "introLogo", "introPhoto", "introBillboardImage", "introBackgroundImage", "introVideo", "introMobileImage", "introModel", "introVideoPoster"];
   const inUse = (url) => [site, ...site.sections].some((obj) => assetKeys.some((key) => obj[key] === url) || Object.entries(obj).some(([key, value]) => /^seo[A-Z].*Image$/.test(key) && value === url));
   function replaceAsset(old, url) {
     function replace(obj) {
@@ -636,6 +674,26 @@ export function Admin() {
         <>
           <details className="global-panel">
             <summary>Brand, navigation, SEO, contact & motion</summary>
+            <fieldset className="introduction-studio">
+              <legend>Introduction Studio</legend>
+              <label><input type="checkbox" checked={site.introEnabled===true} onChange={e=>change({...site,introEnabled:e.target.checked})}/> Enable cinematic homepage introduction</label>
+              <label>Introduction mode<select value={site.introMode||"cinematic"} onChange={e=>change({...site,introMode:e.target.value})}><option value="cinematic">Cinematic 3D billboard</option><option value="photo">Animated photograph</option><option value="video">Uploaded video</option></select></label>
+              <div className="intro-assets">
+                {[ ["introLogo","Introduction logo","image/png,image/jpeg,image/webp"], ["introPhoto","Introduction photograph","image/png,image/jpeg,image/webp"], ["introBillboardImage","Billboard advertisement","image/png,image/jpeg,image/webp"], ["introBackgroundImage","Background photograph","image/png,image/jpeg,image/webp"], ["introVideo","Background video","video/mp4,video/webm"], ["introMobileImage","Mobile introduction image","image/png,image/jpeg,image/webp"], ["introModel","3D model (.glb)",".glb,model/gltf-binary"], ["introVideoPoster","Video poster","image/png,image/jpeg,image/webp"] ].map(([key,label,accept])=><div className="intro-asset" key={key} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();uploadIntroductionAsset(e.dataTransfer.files?.[0],key)}}>
+                  <strong>{label}</strong>
+                  {site[key] && (key.toLowerCase().includes("video") ? <video src={site[key]} poster={site.introVideoPoster||undefined} controls preload="metadata"/> : key==="introModel" ? <p>GLB model attached</p> : <img src={site[key]} alt={label+" preview"}/>)}
+                  <label>Upload or drop to replace<input aria-label={`Upload ${label}`} type="file" accept={accept} disabled={!can("media")} onChange={e=>{const file=e.target.files?.[0];e.target.value="";uploadIntroductionAsset(file,key)}}/></label>
+                  <button type="button" onClick={()=>{setBrandTarget(key);show("Media")}}>Choose existing from Media Library</button>
+                  {site[key]&&<button type="button" onClick={()=>change({...site,[key]:""})}>Remove {label.toLowerCase()}</button>}
+                </div>)}
+              </div>
+              <Fields fields={["introText","introDuration","introZoom","introOverlay","introLogoWidth","introPositionX","introPositionY","introBackground"]} value={site} set={change}/>
+              <p className="intro-upload-status" role="status" aria-live="polite">{directUpload}</p>
+              <button type="button" onClick={()=>change({...site,introPreview:!site.introPreview})}>{site.introPreview?"Hide live introduction preview":"Preview introduction"}</button>
+              {site.introPreview&&<div className="intro-preview-wrap"><Introduction key={site.introMode} site={{...site,introEnabled:true}} preview /></div>}
+              <button type="button" onClick={()=>change({...site,introEnabled:false,introMode:"cinematic",introDuration:3200,introZoom:104,introOverlay:0,introLogoWidth:260,introPositionX:"center",introPositionY:"center",introBackground:"#FAFAF8",introText:"",introPreview:false})}>Reset introduction settings</button>
+              <small>Upload controls retain the existing Cloudinary path and add successful uploads to Media Library. Introduction appears once per tab, never blocks site readiness and can be skipped.</small>
+            </fieldset>
             <fieldset className="theme-studio">
               <legend>Global Theme Studio</legend>
               <label>Theme preset<select aria-label="Theme preset" value={site.theme || "pearl-titanium"} onChange={e=>{
@@ -952,21 +1010,25 @@ export function Admin() {
                 {active.kind === "Services" && <p>One service per line</p>}
                 {active.kind === "Experience" && <p>Use a number with an optional + to animate the counter. Duration is in milliseconds.</p>}
                 {active.kind === "Hero" && <p>Position uses percent, rotation uses degrees and a scale of 1 is full size. Duplicate this section to add a slide.</p>}
-                {[...Array.from({length:8},(_,i)=>"sample"+i),"model","video","document","mobileImage","beforeImage","extraImage","extraImage2","extraVideo"].map(
-                  (k) =>
-                    active[k] && (
-                      <button key={k} onClick={() => update({ ...active, [k]: "" })}>
-                        Remove {k}
-                      </button>
-                    ),
-                )}
-                {active.image && (
-                  <>
-                    <img width="140" src={active.image} alt="Selected" />
-                    <button onClick={() => update({ ...active, image: "" })}>Remove image</button>
-                  </>
-                )}
-                <button onClick={() => show("Media")}>Choose media</button>
+                <details className="section-media" open>
+                  <summary>Direct section media</summary>
+                  {directMediaKeys.map(key=>{
+                    const source=active[key], isVideo=key.toLowerCase().includes("video")||key==="video", isModel=key==="model";
+                    const target=key==="image"?"section":key;
+                    return <div className="section-media-slot" key={key} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();uploadSectionAsset(e.dataTransfer.files?.[0],key)}}>
+                      <strong>{key}</strong>
+                      {source && (isVideo?<video controls preload="metadata" src={source}/> : isModel?<p>GLB model selected</p> : <img src={source} alt={key==="image"?active.alt||active.heading||"Section image":active[`${key}Alt`]||active.alt||"Section image"}/>) }
+                      <label>Upload or drop to replace<input aria-label={`Upload ${key}`} type="file" accept={isModel?".glb,model/gltf-binary":isVideo?"video/mp4":"image/png,image/jpeg,image/webp"} disabled={!can("media")} onChange={e=>{const file=e.target.files?.[0];e.target.value="";uploadSectionAsset(file,key)}}/></label>
+                      <button type="button" onClick={()=>{setBrandTarget(target);show("Media")}}>Choose from Media Library</button>
+                      {source && <button type="button" onClick={()=>update({...active,[key]:""})}>Remove {key}</button>}
+                    </div>
+                  })}
+                  {active.image && <>
+                    <Fields fields={["imagePosition","imageFit","imageWidth","imageHeight","imageZoom","imageOpacity","imageBrightness","imageAnimation"]} value={active} set={update}/>
+                    <button type="button" onClick={()=>update({...active,imagePosition:"center",imageFit:"cover",imageWidth:"",imageHeight:"",imageZoom:100,imageOpacity:100,imageBrightness:100,imageAnimation:"none",alt:""})}>Reset image settings</button>
+                  </>}
+                  <p role="status" aria-live="polite">{directUpload}</p>
+                </details>
               </article>
             )}
           </div>

@@ -30,6 +30,15 @@
 .centre .builder input[type=checkbox],.centre .global-panel input[type=checkbox]{min-height:18px;accent-color:#842b3a}
 .centre .builder article:first-child button{margin:0;border:0;border-bottom:var(--rule)}
 .centre .overview input {width:100%;margin:0}
+.centre .store-preview{width:100%;min-width:0;max-width:100%;overflow:hidden}
+.centre .store-preview-frame{width:100%;min-width:0;max-width:100%;overflow:hidden}
+@media(max-width:600px){
+ .agency.centre{overflow-x:clip}
+ .centre .tools label{width:100%;min-width:0;box-sizing:border-box}
+ .centre .tools{gap:3px}
+ .centre .tools label :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select){width:100%;min-width:0;margin:3px 0}
+ .centre .store-preview,.centre .store-preview-frame{overflow:hidden;contain:inline-size}
+}
 @media(max-width:800px){
  .centre .status-strip{grid-template-columns:1fr 1fr}
  .centre .status-strip div{padding:12px}

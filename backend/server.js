@@ -171,16 +171,16 @@ app.use((error, req, res, next) => {
           : error.name === "ValidationError" || error.name === "CastError"
             ? 400
             : error.status || 500;
-  if (status >= 500) console.error("ERP request failed", error.name);
+  if (status >= 500) console.error("Request failed", status, req.method, req.path, error.code || error.name);
   const message =
     status === 409
       ? "A record with that unique value already exists"
       : status === 400
         ? error.message
         : status >= 500
-          ? "Internal server error"
+          ? error.code === "MEDIA_STORAGE_UNAVAILABLE" ? "Media storage is not configured" : "Internal server error"
           : error.message;
-  res.status(status).json({ success: false, message });
+  res.status(status).json({ success: false, message, ...(error.code === "MEDIA_STORAGE_UNAVAILABLE" ? { code: error.code } : {}) });
 });
 
 const PORT = process.env.PORT || 5000;

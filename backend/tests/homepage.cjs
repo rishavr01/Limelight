@@ -136,6 +136,7 @@ async function run() {
   assert.equal(await mongoose.model("WebsiteEnquiry").countDocuments({description:"Isolated guided request",budget:"12500",material:"Acrylic"}),1);
   const defaults = ["Simulator","Materials","Process","Hero","About","Experience","Services","Workshop","Coverage","Why us","FAQ","Quotation","Contact","Footer"];
   const extras = ["Comparison","Tour","Custom","Portfolio","Clients","Machinery","Testimonials","Product","Gallery","Timeline","Statistics","Text","Image","Video","Image and Text","Call to Action","Custom Content","Location","Brochure","Mission","Vision","Team","Values","Awards","Certifications"];
+  const directPng=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64");
   assert.equal(await builder.locator("button[draggable]").count(),defaults.length);
   for(const kind of [...defaults,...extras]) {
     if (defaults.includes(kind)) await pick(kind);
@@ -147,6 +148,15 @@ async function run() {
     const text = "Description for "+kind;
     await field(editor,"heading").fill(heading);
     await field(editor,"text").fill(text);
+    if(kind==="Image"){
+      const mediaCount=await mongoose.model("SiteMedia").countDocuments();
+      await editor.getByLabel("Upload image").setInputFiles({name:"direct-section-upload.png",mimeType:"image/png",buffer:directPng});
+      await editor.getByText(/uploaded to Media Library/).waitFor();
+      assert.equal(await mongoose.model("SiteMedia").countDocuments(),mediaCount+1,"direct section upload registered in Media Library");
+      const crop=editor.getByLabel("imageZoom");
+      await crop.focus();await crop.press("Home");
+      for(let n=0;n<25;n++)await crop.press("ArrowRight");
+    }
     await field(editor,"button").fill("Details "+kind);
     await field(editor,"href").fill("/about");
     if (["Product","Portfolio"].includes(kind)) { await field(editor,"category").fill("Outdoor"); await field(editor,"slug").fill(kind.toLowerCase()+"-custom"); }
@@ -175,6 +185,7 @@ async function run() {
     assert(draft.sections.some(s => s.kind === kind && s.heading === heading && s.text === text));
     const before = await (await fetch(base+"/api/site")).json();
     assert(!before?.sections.some(s=>s.heading === heading));
+    if(kind==="Image")assert(!before?.sections.some(s=>s.heading===heading&&s.image),"direct media draft remains unpublished");
     await page.reload();
     await page.locator(".builder").waitFor();
     await pick(kind);
@@ -186,6 +197,10 @@ async function run() {
     assert((await block.textContent()).includes(heading),kind);
     assert((await block.textContent()).includes(text),kind);
     assert.equal(await block.getByText("Details "+kind,{exact:true}).getAttribute("href"),"/about");
+    if(kind==="Image"){
+      assert.match(await block.locator("img").first().getAttribute("src"),/^\/preview-assets\//,"published direct upload appears publicly");
+      assert.equal(await block.locator("img").first().evaluate(el=>el.style.transform),"scale(1.25)","published crop zoom updates the rendered image");
+    }
     if (kind === "Quotation") {
       await block.locator("select[name=service]").selectOption({index:1});
       for(let step=1;step<=3;step++) await block.getByText("Continue →").click();
@@ -510,6 +525,29 @@ async function run() {
   await live.reload();
   await live.locator(".Hero").waitFor();
   console.log("Withdraw and republish OK");
+  await page.locator(".global-panel").evaluate(el=>{el.open=true});
+  const intro=page.locator(".introduction-studio");
+  await intro.getByLabel("Enable cinematic homepage introduction").check();
+  await intro.getByLabel("Introduction mode").selectOption("photo");
+  await intro.getByLabel("introText").fill("A considered first impression");
+  await intro.getByLabel("introDuration").fill("8000");
+  await intro.getByLabel("Upload Introduction photograph").setInputFiles({name:"intro-photo.png",mimeType:"image/png",buffer:directPng});
+  await intro.getByText(/uploaded to Media Library/).waitFor();
+  assert.equal(await mongoose.model("SiteMedia").countDocuments({folder:"Homepage"})>0,true,"intro upload appears in media library");
+  await button("Preview introduction").click();
+  await intro.locator(".cinematic-intro.is-preview.mode-photo").waitFor();
+  await button("Hide live introduction preview").click();
+  await save(true);
+  await live.reload();
+  const introduction=live.locator(".cinematic-intro.mode-photo");
+  await introduction.waitFor();
+  assert.equal(await introduction.locator(".intro-brand p").textContent(),"A considered first impression");
+  assert.match(await introduction.locator("img.cinematic-intro-media").getAttribute("src"),/^\/preview-assets\//);
+  await introduction.getByRole("button",{name:/Skip introduction/}).click();
+  await introduction.waitFor({state:"detached"});
+  await live.reload();
+  assert.equal(await live.locator(".cinematic-intro").count(),0,"intro runs once per tab");
+  console.log("Introduction Studio photo upload, draft preview, publish, skip and once-per-tab playback OK");
   assert.deepEqual(errors,[]);
 }
 run().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{

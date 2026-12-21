@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { websiteApi as api } from "./services/api";
 import { readSlides, unpack, sensitive } from "./deck";
+import {uploadMedia} from "./mediaUpload";
 const folders = [
   "Company Logos",
   "Homepage",
@@ -14,30 +15,6 @@ const folders = [
   "Models",
 ];
 const message = (e) => e.response?.data?.message || e.message;
-async function send(file, folder, say) {
-  // Re-encode pixels so EXIF, GPS and embedded previews never enter the public library.
-  if (["Documents", "Videos","Models"].includes(folder)) {
-    return api.postForm(
-      "/site/media",
-      { file, folder },
-      { onUploadProgress: (e) => say(Math.round((100 * e.loaded) / e.total) + "%") },
-    );
-  }
-  const bitmap = await createImageBitmap(file);
-  const canvas = document.createElement("canvas"),
-    scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
-  canvas.width = Math.max(1, bitmap.width * scale);
-  canvas.height = Math.max(1, bitmap.height * scale);
-  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.88));
-  if (!blob) throw Error("Cannot encode image");
-  return api.postForm(
-    "/site/media",
-    { file: new File([blob], file.name + ".webp", { type: "image/webp" }), folder },
-    { onUploadProgress: (e) => say(Math.round((100 * e.loaded) / e.total) + "%") },
-  );
-}
 export function Importer({ upload, append }) {
   const [images, set] = useState([]),
     [slides, text] = useState([]),
@@ -104,7 +81,7 @@ export function Importer({ upload, append }) {
     try {
       const folder = destination === "Services" ? "Services" : destination === "Portfolio" ? "Portfolio" : "Homepage";
       for (const [index, item] of chosen.entries()) {
-        const { data: media } = await send(item.file, folder, (progress) => say(`Uploading ${index + 1}/${chosen.length}: ${progress}`));
+        const { data: media } = await uploadMedia(item.file, folder, (progress) => say(`Uploading ${index + 1}/${chosen.length}: ${progress}`));
         if (destination !== "Media only") {
           const slideIndex = item.pages.map((n) => n - 1).find((n) => chosenSlides.includes(n));
           const related = slideIndex == null ? null : slides[slideIndex];
@@ -256,7 +233,7 @@ export function Library({ editable, choose, upload, active, replaceAsset, inUse,
     retryWith(null);
     act(async()=>{
       for(const [i,f] of files.entries()){
-        try{await send(f,destination,progress=>say(f.name+" · "+(i+1)+"/"+files.length+" · "+progress))}
+        try{await uploadMedia(f,destination,progress=>say(f.name+" · "+(i+1)+"/"+files.length+" · "+progress))}
         catch(error){retryWith({files:files.slice(i),destination});throw error}
       }
     });

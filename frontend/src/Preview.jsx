@@ -39,7 +39,7 @@ export function Preview({ children, paths }) {
     mount(d);
   }
   return (
-    <div>
+    <div className="store-preview">
       <div className="tools">
         <label>Preview mode<select aria-label="Preview mode" value={mode} onChange={(e) => setMode(e.target.value)}><option value="draft">Unsaved draft</option><option value="published">Published site</option></select></label>
         {Object.entries({ Desktop: 1440, Tablet: 768, Mobile: 390 }).map(([label, w]) => (
@@ -60,7 +60,7 @@ export function Preview({ children, paths }) {
         <button type="button" aria-pressed={fullScreen} onClick={() => document.fullscreenElement ? document.exitFullscreen?.() : box.current?.requestFullscreen?.()}>{fullScreen ? "Exit full screen" : "Full screen"}</button>
         {mode === "published" && <button type="button" onClick={() => window.open(new URL(path, location.origin), "_blank", "noopener,noreferrer")}>Open published site in new tab ↗</button>}
       </div>
-      <div ref={box} style={{ overflow: "hidden", height: Math.ceil(850 * scale), background: "#eee" }}>
+      <div className="store-preview-frame" ref={box} style={{ overflow: "hidden", height: Math.ceil(850 * scale), background: "#eee" }}>
         <iframe
           key={refresh}
           title="Live storefront"

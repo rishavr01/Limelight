@@ -9,6 +9,7 @@ import "./sunset.css";
 import "./cinema.css";
 import "./obsidian.css";
 import "./titanium.css";
+import { Introduction } from "./Introduction";
 
 const illustrations = {"signage solutions":"signage","printing & display":"printing","brand identity":"branding",
   "outdoor advertising":"outdoor", signage:"signage", printing:"printing", branding:"branding"
@@ -263,7 +264,7 @@ function Billboard({ s, options, site }) {
     win.addEventListener("scroll",update,{passive:true});
     return ()=>win.removeEventListener("scroll",update);
   },[interaction]);
-  if(s.screenVideo && s.video) return <div className="billboard film"><video controls playsInline preload="metadata" poster={s.image} src={s.video} aria-label={s.alt||s.heading}/></div>;
+  if(s.screenVideo && s.video) return <div className="billboard film"><SafeVideo controls playsInline preload="metadata" poster={s.image} src={s.video} aria-label={s.alt||s.heading}/></div>;
   const move = (e) => {
     if (
       interaction!=="off" && !e.currentTarget.closest(".none") &&
@@ -396,7 +397,7 @@ function Clients({ items, title, site }) {
 function Asset({ section: s }) {
   return (
     <>
-      {s.video && <video poster={s.image || undefined} style={{ maxWidth: "100%" }} controls preload={s.kind==="Hero"?"metadata":"none"} src={s.video} />}
+      {s.video && <SafeVideo poster={s.image} style={{ maxWidth: "100%" }} controls preload={s.kind==="Hero"?"metadata":"none"} src={s.video} />}
       {s.document && (
         <a href={s.document} target="_blank" rel="noreferrer">
           {s.documentLabel || "View document ↗"}
@@ -405,10 +406,20 @@ function Asset({ section: s }) {
     </>
   );
 }
+function SafeVideo({src,poster,...props}){
+  const [failedFor,setFailed]=useState(null),failed=failedFor===src;
+  if(failed)return <div className="media-video-fallback" role="status">{poster&&<ResponsiveImage src={poster} alt="Video preview"/>}<p>Video is temporarily unavailable.</p><a href={src} target="_blank" rel="noreferrer">Try opening the video ↗</a></div>;
+  const ref=(()=>{try{const u=new URL(src,location.href);return u.origin+u.pathname}catch{return "invalid-media-url"}})();
+  return <video {...props} poster={poster||undefined} src={src} onError={event=>{console.error("Video media request failed",ref,event.currentTarget.error?.code);setFailed(true)}}/>;
+}
 function ResponsiveImage({ src, sizes = "(max-width: 760px) 100vw, 80vw", ...props }) {
+  const [originalFor,setOriginal]=useState(null),[failedFor,setFailed]=useState(null);
+  const original=originalFor===src,failed=failedFor===src;
   const cloudinary = typeof src === "string" && src.startsWith("https://res.cloudinary.com/") && src.includes("/image/upload/");
   const variant = (width) => cloudinary ? src.replace("/image/upload/", `/image/upload/f_auto,q_auto,w_${width},c_limit/`) : undefined;
-  return <img decoding="async" src={src} srcSet={cloudinary ? [480, 960, 1440].map(width => `${variant(width)} ${width}w`).join(", ") : undefined} sizes={cloudinary ? sizes : undefined} {...props} />;
+  const ref=(()=>{try{const u=new URL(src,location.href);return u.origin+u.pathname}catch{return "invalid-media-url"}})();
+  if(failed)return <span className="media-fallback" role="img" aria-label={(props.alt||"Image")+" unavailable"}>Image temporarily unavailable</span>;
+  return <img decoding="async" src={src} srcSet={cloudinary&&!original ? [480, 960, 1440].map(width => `${variant(width)} ${width}w`).join(", ") : undefined} sizes={cloudinary&&!original ? sizes : undefined} {...props} onError={event=>{if(cloudinary&&!original){console.warn("Optimized media variant failed; retrying original asset",ref);setOriginal(true)}else{console.error("Media request failed",ref);setFailed(true)}props.onError?.(event)}} />;
 }
 function Gallery({ items, title, site, primary }) {
   const [search, find] = useState(""), [place, locate] = useState("");
@@ -502,7 +513,7 @@ function ProjectStory({item}) {
     </figure>}
     {[item.extraImage,item.extraImage2].map((url,i)=>url && <ResponsiveImage loading="lazy" key={i} src={url} alt={item.heading+" · "+(i+2)}/>)}
     {item.questions && <Questions text={item.questions}/>}
-    {item.extraVideo && <video controls preload="none" src={item.extraVideo}/>}
+    {item.extraVideo && <SafeVideo controls preload="none" src={item.extraVideo}/>}
   </>;
 }
 export function Store({ draft, publishedContent, previewPath }) {
@@ -648,6 +659,7 @@ export function Store({ draft, publishedContent, previewPath }) {
         fontFamily: site.font,
       }}
     >
+      <Introduction site={site} preview={!!draft && !!site.introPreview} />
       <nav aria-label="Primary" data-spacing={site.headerSpace} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)){toggle(false);expand(false)}}} onKeyDown={e=>{if(e.key==="Escape" && expanded){expand(false);e.currentTarget.querySelector(".mega-trigger[aria-expanded=true]")?.focus()} else if(e.key==="Escape" && menu){toggle(false);e.currentTarget.querySelector(".hamburger").focus()}}} className={`layout-${site.headerLayout || "split"} logo-${site.headerLogoPosition || "left"}`}>
         <a href="/" className="brand" style={{ gap: Number(site.logoGap ?? 14), alignItems: (site.logoAlign || site.headerLogoPosition) === "center" ? "center" : (site.logoAlign || site.headerLogoPosition) === "right" ? "flex-end" : "flex-start" }}>
           {site.logo || site.mobileLogo ? <>
@@ -735,6 +747,12 @@ export function Store({ draft, publishedContent, previewPath }) {
             color: s.foreground || undefined,
             fontFamily: s.font || undefined,
             textAlign: s.align || undefined,
+            "--section-image-position":s.imagePosition||"center",
+            "--section-image-fit":s.imageFit||"cover",
+            "--section-image-opacity":Number(s.imageOpacity??100)/100,
+            "--section-image-brightness":`${Number(s.imageBrightness??100)}%`,
+            "--section-image-width":s.imageWidth?`${Math.min(3000,Number(s.imageWidth))}px`:undefined,
+            "--section-image-height":s.imageHeight?`${Math.min(3000,Number(s.imageHeight))}px`:undefined,
             "--gutter":s.pageWidth==="wide"?"4vw":s.pageWidth==="narrow"?"12vw":undefined,
             "--section-padding": s.padding !== "" && s.padding != null ? Math.min(240, Math.max(0, Number(s.padding))) + "px" : site.sectionSpace==="compact"?"38px":site.sectionSpace==="spacious"?"108px":undefined,
             "--wine": s.accent || site.color,
@@ -768,7 +786,7 @@ export function Store({ draft, publishedContent, previewPath }) {
               {s.eyebrow && <small className="section-eyebrow">{s.eyebrow}</small>}
               {kind === "Experience" || kind === "Statistics" ? <Experience heading={s.heading} duration={Number(s.duration) || 800} effect={site.animationsEnabled === false ? "none" : site.effect} /> : <Heading className={`text-motion-${site.animationsEnabled === false ? "none" : s.textAnimation || "none"} mobile-text-${site.animationsEnabled === false ? "none" : s.mobileTextAnimation || "none"}`}>{kind==="Services" && s.heading.endsWith(" Solutions") ? <>{s.heading.slice(0,-9)}<em>Solutions</em></> : s.heading}</Heading>}
               {!(kind==="Video" && s.video) && (s.video || s.document) && <div className={`image-motion-${site.animationsEnabled === false ? "none" : s.imageAnimation || "none"} mobile-image-${site.animationsEnabled === false ? "none" : s.mobileImageAnimation || "none"}`}><Asset section={s} /></div>}
-              {!["Simulator","Tour","Comparison"].includes(kind) && !(kind==="Video" && s.video) && s.image && <div className={`image-motion-${site.animationsEnabled === false ? "none" : s.imageAnimation || "none"} mobile-image-${site.animationsEnabled === false ? "none" : s.mobileImageAnimation || "none"}`}><ResponsiveImage loading="lazy" src={s.image} alt={s.alt || s.heading} sizes="(max-width: 760px) 100vw, 80vw" /></div>}
+              {!["Simulator","Tour","Comparison"].includes(kind) && !(kind==="Video" && s.video) && s.image && <div style={{overflow:"hidden"}} className={`image-motion-${site.animationsEnabled === false ? "none" : s.imageAnimation || "none"} mobile-image-${site.animationsEnabled === false ? "none" : s.mobileImageAnimation || "none"}`}><ResponsiveImage loading="lazy" src={s.image} alt={s.alt || s.heading} sizes="(max-width: 760px) 100vw, 80vw" style={{objectPosition:s.imagePosition||"center",objectFit:s.imageFit||"cover",opacity:Number(s.imageOpacity??100)/100,filter:`brightness(${Number(s.imageBrightness??100)}%)`,transform:`scale(${Math.min(180,Math.max(100,Number(s.imageZoom)||100))/100})`,transformOrigin:s.imagePosition||"center",width:s.imageWidth?`${s.imageWidth}px`:undefined,height:s.imageHeight?`${s.imageHeight}px`:undefined}} /></div>}
               {kind==="Services" && s.intro && <p className="service-intro">{s.intro}</p>}
               {kind==="Tour" && <Tour section={s}/>}
               {kind==="Comparison" && s.beforeImage && s.image && <ProjectStory item={{heading:s.heading,image:s.image,beforeImage:s.beforeImage}}/>}
@@ -855,7 +873,7 @@ function Hero({ items, options, site, showcase }) {
     s = items[i] || items[0];
   return (
     <section className={showcase?"Hero studio-show":"Hero"} style={{"--veil":s.background || site.background}} data-sunset={!showcase && !s.hideShowcase && !(s.video && s.backdrop) && site.scene!=="studio" ? "yes" : undefined}>
-      {s.video && s.backdrop && <video aria-label={s.alt || s.heading} className="backdrop" muted playsInline loop controls preload="metadata" poster={s.image} src={s.video}/>}
+      {s.video && s.backdrop && <SafeVideo aria-label={s.alt || s.heading} className="backdrop" muted playsInline loop controls preload="metadata" poster={s.image} src={s.video}/>}
       <div>
         {site.heroLogo && <BrandImage site={site} variant="heroLogo" className="hero-logo" style={{ height: Number(site.heroLogoHeight) || 72, width: Number(site.heroLogoWidth) || 240, marginBottom: Number(site.heroLogoGap ?? 14), objectFit: "contain", marginInline: site.heroLogoAlign === "center" ? "auto" : site.heroLogoAlign === "right" ? "auto 0" : "0 auto" }} src={site.heroLogo} alt={site.name} />}
         <Asset section={s.backdrop || s.screenVideo ? {...s,video:""} : s} />
