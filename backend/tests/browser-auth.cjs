@@ -69,6 +69,7 @@ async function run() {
     check(!(await body()).includes("Website Administration"), "legacy preference does not expose workspace before authentication");
     await submit("web@browser.test", PW);
     await page.waitForURL("**/store-admin", { timeout: 5000 });
+    await page.locator(".agency.centre .centre-heading").waitFor({ timeout: 5000 });
     check((await page.locator(".agency.centre").count()) > 0, "website login -> /store-admin CMS");
 
     // Simultaneous: ERP still active in the SAME browser profile
@@ -105,6 +106,7 @@ async function run() {
     await page.goto(base + "/login?portal=website", { waitUntil: "networkidle" });
     await submit("web@browser.test", PW);
     await page.waitForURL("**/store-admin", { timeout: 5000 });
+    await page.locator(".agency.centre .centre-heading").waitFor({ timeout: 5000 });
     check((await page.locator(".agency.centre").count()) > 0, "website login works independently after ERP logout");
 
     // Refresh preserves the website session
@@ -149,7 +151,11 @@ async function run() {
       if (tab === "Builder") await mobile.goto(base + "/store-admin", { waitUntil: "networkidle" });
       await mobile.getByRole("button", { name: tab, exact: true }).click();
       await mobile.waitForLoadState("networkidle");
-      check(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tab + " fits mobile");
+      for (const width of [320, 360, 390, 414, 768, 1024, 1440, 1920]) {
+        await mobile.setViewportSize({ width, height: 900 });
+        check(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tab + " fits " + width);
+      }
+      await mobile.setViewportSize({ width: 390, height: 844 });
     }
     check(mobileErrors.length === 0, "mobile runtime errors absent");
     await mobile.close();

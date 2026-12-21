@@ -1,0 +1,233 @@
+{
+  "portfolioMenu":{"label":"Portfolio dropdown","values":["show","hide"]},
+  "cursorStyle":{"label":"Desktop cursor","values":["standard","crosshair"]},
+  "logoTone":{"label":"Client colours","values":["original","monochrome"]},
+  "lightingPicker":{"label":"Visitor lighting","values":["show","hide"]},
+  "filmQuality":{"label":"Video delivery","values":["auto","economy","high","original"]},
+  "filmShape":{"label":"Video poster","values":["landscape","portrait","square"]},
+  "edge":{"label":"Section outline","values":["inherit","fine","strong","none"]},
+  "shadow":{"label":"Section shadow","values":["none","soft","deep"]},
+  "outside":{"label":"Vertical margin","values":["none","small","large"]},
+  "headerMode":{"label":"Header style","values":["solid","floating","transparent"]},
+  "quality":{"label":"Scene quality","values":["auto","static","low","balanced","high","ultra"]},
+  "environment":{"label":"Environment","values":["sunset","day","night"]},
+  "cameraSpeed":{"label":"Camera movement","values":["gentle","slow","still"]},
+  "trafficSpeed":{"label":"Traffic","values":["normal","slow","off"]},
+  "curves":{"label":"Decorative curves","values":["visible","hidden"]},
+  "cityMode": {"label":"Sunset scene","values":["photo","studio"]},
+  "buttonStyle": {
+    "label": "Button corners",
+    "values": [
+      "square",
+      "round"
+    ]
+  },
+  "borderStyle": {
+    "label": "Section borders",
+    "values": [
+      "fine",
+      "none",
+      "bold"
+    ]
+  },
+  "composition": {
+    "label": "Composition",
+    "values": [
+      "split",
+      "stacked",
+      "reverse"
+    ]
+  },
+  "actions": {
+    "label": "Hero action alignment",
+    "values": [
+      "start",
+      "center",
+      "end"
+    ]
+  },
+  "focal": {
+    "label": "Image focal point",
+    "values": [
+      "center",
+      "top",
+      "bottom",
+      "left",
+      "right"
+    ]
+  },
+  "ratio": {
+    "label": "Image ratio",
+    "values": [
+      "16 / 10",
+      "1 / 1",
+      "4 / 5",
+      "16 / 9"
+    ]
+  },
+  "direction": {
+    "label": "Slide direction",
+    "values": [
+      "up",
+      "down"
+    ]
+  },
+  "easing": {
+    "label": "Motion easing",
+    "values": [
+      "ease-out",
+      "linear",
+      "ease-in-out"
+    ]
+  },
+  "headerSpace": {
+    "label": "Header spacing",
+    "values": [
+      "standard",
+      "tight",
+      "generous"
+    ]
+  },
+  "corners": {
+    "label": "Image corners",
+    "values": [
+      "square",
+      "soft",
+      "rounded"
+    ]
+  },
+  "sectionSpace": {
+    "label": "Section spacing",
+    "values": [
+      "standard",
+      "compact",
+      "spacious"
+    ]
+  },
+  "floatingSide": {
+    "label": "Floating position",
+    "values": [
+      "right",
+      "left"
+    ]
+  },
+  "floatingMode": {
+    "label": "Contact action",
+    "values": [
+      "automatic",
+      "quote",
+      "phone",
+      "contact"
+    ]
+  },
+  "floatMobile": {
+    "label": "Mobile contact",
+    "values": [
+      "show",
+      "hide"
+    ]
+  },
+  "buttonMotion": {
+    "label": "Button motion",
+    "values": [
+      "lift",
+      "still"
+    ]
+  },
+  "boardLight": {
+    "label": "Billboard lighting",
+    "values": [
+      "daylight",
+      "spotlights",
+      "dusk"
+    ]
+  },
+  "boardShadow": {
+    "label": "Billboard shadow",
+    "values": [
+      "soft",
+      "strong",
+      "flat"
+    ]
+  },
+  "boardMotion": {
+    "label": "Interactive movement",
+    "values": [
+      "drag",
+      "pointer",
+      "scroll",
+      "off"
+    ]
+  },
+  "boardMobile": {
+    "label": "Mobile fallback",
+    "values": [
+      "artwork",
+      "static",
+      "hide"
+    ]
+  },
+  "displayFormat": {
+    "label": "Presentation format",
+    "values": [
+      "billboard",
+      "sign",
+      "display"
+    ]
+  },
+  "trigger": {
+    "label": "Motion trigger",
+    "values": [
+      "viewport",
+      "load"
+    ]
+  },
+  "replay": {
+    "label": "Repeat on re-entry",
+    "values": [
+      "once",
+      "repeat"
+    ]
+  },
+  "catalog": {
+    "label": "Collection layout",
+    "values": [
+      "asymmetric",
+      "editorial",
+      "horizontal",
+      "full",
+      "index"
+    ]
+  },
+  "trustLayout": {
+    "label": "Trust layout",
+    "values": [
+      "strip",
+      "grid"
+    ]
+  },
+  "pageWidth": {
+    "label": "Content width",
+    "values": [
+      "normal",
+      "wide",
+      "narrow"
+    ]
+  },
+  "serviceStyle": {
+    "label": "Service index layout",
+    "values": [
+      "posters",
+      "list",
+      "rail",
+      "photos"
+    ]
+  },
+  "scene": {
+    "label": "Homepage art direction",
+    "values": [
+      "sunset",
+      "studio"
+    ]
+  }
+}

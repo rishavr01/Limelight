@@ -1,0 +1,185 @@
+/* Sunset is optional. The studio layout keeps the illustrated stage. */
+.store .Hero p .continuation{display:block;margin-top:1.15em}
+.store .Hero p .continuation svg{height:1.4em;width:1.4em;color:var(--wine);flex-shrink:0}
+.store .Hero p .continuation:has(svg){display:flex;gap:.75em;align-items:start}
+.store[data-scene=sunset] nav .brand:has(.brand-symbol){font-size:clamp(20px,2vw,36px);font-style:italic;letter-spacing:-.065em}
+.store[data-scene=sunset] .brand:has(.brand-symbol) small{font-size:clamp(10px,.82vw,14px);letter-spacing:0}
+.store[data-scene=sunset] .Hero[data-sunset]{
+  --veil:var(--cream);
+  background-image:linear-gradient(90deg,var(--veil) 3%,color-mix(in srgb,var(--veil) 96%,transparent) 27%,color-mix(in srgb,var(--veil) 84%,transparent) 41%,transparent 65%),linear-gradient(180deg,color-mix(in srgb,var(--veil) 50%,transparent),transparent 70%),url(/campaign/skyline.jpg);
+  background-size:cover;background-position:center bottom;
+  padding-block:var(--section-padding,clamp(44px,4vw,72px));gap:2%;min-height:var(--hero-height);
+}
+.store[data-scene=sunset] .Hero[data-sunset] h1{
+  font:700 clamp(40px,3.8vw,86px)/1.03 Georgia,"Times New Roman",serif;
+  letter-spacing:-.052em;color:var(--ink);margin: .5em 0 .42em;
+}
+.store[data-scene=sunset] .Hero[data-sunset] em{font-weight:700;letter-spacing:-.055em}
+.store[data-scene=sunset] .Hero[data-sunset] .kicker{white-space:pre-wrap;letter-spacing:.09em;font-size:clamp(11px,.84vw,15px)}
+.store[data-scene=sunset] .Hero[data-sunset] .kicker:before{width:28px}
+.store[data-scene=sunset] .Hero[data-sunset] p{font-size:clamp(16px,1.32vw,23px);line-height:1.4;max-width:45ch}
+.store[data-scene=sunset] .Hero[data-sunset] .continuation{max-width:46ch;font-size:.84em}
+.store[data-scene=sunset] .Hero[data-sunset] .hero-actions{margin-top:24px}
+.store[data-scene=sunset] .Hero[data-sunset] .secondary-action{background:color-mix(in srgb,var(--cream) 80%,transparent)}
+.store .Hero[data-sunset] .stage{width:46%;flex:0 0 46%;aspect-ratio:1.53}
+.store .Hero[data-sunset] .stage:is(:before,:after),.store .Hero[data-sunset] .skyline{display:none}
+.store .Hero[data-sunset] .stage .mast{bottom:-100%;height:150%;width:8%;background:linear-gradient(90deg,#150e14,#62443d 30%,#28171a 74%,#130d12)}
+.store .Hero[data-sunset] .mast:before{top:24%;left:-445%;width:1000%;height:3.3%;background-color:#37212acc;border-width:3px;rotate:-10deg}
+.store .Hero[data-sunset] .mast i{height:24%;top:0}
+.store .Hero[data-sunset] .mast:after{display:none}
+.store .Hero[data-sunset] .stage .billboard{aspect-ratio:var(--ratio,1.88);margin:0;rotate:-10deg;width:90%;border:.8cqw solid #24151c;outline:1px solid #ffffff40;outline-offset:-1px}
+.store .Hero[data-sunset] .stage .billboard:not(.film)[data-media=no]{background:radial-gradient(ellipse at 45% -25%,#ffbc9860,transparent 60%),linear-gradient(155deg,var(--ink),var(--wine) 46%,var(--ink) 115%)}
+.store .stage .billboard:has(.board-brand) {justify-content:center;align-items:center}
+.store .stage .billboard:has(.board-brand) .poster,.store .stage .billboard:has(.board-brand) small:first-of-type {display:none}
+.store .stage .billboard:has(.board-brand) b {position:absolute;bottom:7%;left:5%;font-size:2.45cqw!important;font-weight:500;letter-spacing:.025em}
+.store .stage .billboard:has(.board-brand) small:last-child{position:absolute;bottom:7%;right:5%;font-size:1.85cqw;max-width:30%;text-align:right}
+.store .board-brand {color:var(--cream);position:relative;display:grid;text-align:center;transform:skew(-10deg);font-size:3.1cqw;line-height:1.1;gap:1.3cqw}
+.store .board-brand strong{font-size:10cqw;letter-spacing:-.065em;font-weight:900}
+.store .board-brand:before{content:"";position:absolute;top:-3cqw;left:38%;width:26%;height:3.6cqw;background:#f5ba85;clip-path:polygon(0 45%,100% 0,62% 100%)}
+.store .board-brand:after{content:"";position:absolute;top:110%;left:-40%;width:200%;height:9cqw;border-bottom:.4cqw solid #ef9167;border-radius:50%;box-shadow:0 .5cqw .6cqw -0.45cqw #fbd797;rotate:-5deg}
+.store .Hero[data-sunset] .lamps{top:5%;width:78%;height:15%;rotate:-9deg}
+.store .Hero[data-sunset] .lamps i{transform:skew(24deg);border-color:#26181a;border-width:.55cqw}
+.store .Hero[data-sunset] .lamps i:before{border-bottom: .45cqw solid #ffdfa3;box-shadow:0 .8cqw 1.5cqw #ffd197;background:#24151c}
+.store .Hero[data-sunset] .dimensions{bottom:2%;right:0;background:var(--cream);padding:6px}
+.store .Hero[data-sunset] .stage[data-format=sign] .billboard{aspect-ratio:3;rotate:0}
+.store .Hero[data-sunset] .stage[data-format=display] .billboard{width:52%;aspect-ratio:3/4;rotate:0}
+.store .Hero[data-sunset] .stage[data-format=display] .board-brand strong{font-size:6cqw}
+.store .Hero[data-sunset] .stage[data-format=sign] .board-brand strong{font-size:7cqw}
+.store.store .section-grid>.Services:has(.photos){padding-block:var(--section-padding,clamp(40px,4vw,85px));display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:center}
+.store .Services:has(.photos) :is(h1,h2){margin:0;font:700 clamp(36px,3.2vw,68px)/1 Georgia;letter-spacing:-.05em}
+.store .Services .service-intro{justify-self:end;margin:0;max-width:42ch;font-size:clamp(15px,1.15vw,21px)}
+.store .Services:has(.photos) .section-eyebrow{grid-column:1/-1}
+.store.store .Services .service-prints.photos:not(.list){grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr));gap:1vw}
+.store.store .Services .service-prints.photos:not(.list) a:nth-child(n){grid-column:auto;isolation:isolate;overflow:hidden;display:flex;gap:10px;justify-content:space-between;align-items:end;padding:clamp(16px,1.4vw,32px);aspect-ratio:1.44;min-height:170px;border-radius:9px;color:var(--cream);background:var(--wine);font:700 clamp(21px,1.85vw,40px)/1.04 Georgia;letter-spacing:-.035em}
+.store.store .Services .service-prints.photos:not(.list) a:before{display:none}
+.store .service-prints.photos a:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent 24%,color-mix(in srgb,var(--wine) 38%,transparent) 54%,var(--ink))}
+.store.store .Services .service-prints.photos a :is(img,svg){position:absolute;inset:0;height:100%;width:100%;object-fit:cover;z-index:-2;transition:scale .45s ease}
+.store.store .Services .photos a span:last-child{font:20px/1 Arial;border:1px solid currentColor;border-radius:50%;width:36px;height:36px;display:grid;place-items:center;flex-shrink:0}
+.store[data-corners=square] .Services .service-prints.photos a:nth-child(n){border-radius:0!important}
+.store[data-corners=rounded] .Services .service-prints.photos a:nth-child(n){border-radius:22px!important}
+@media(prefers-reduced-motion:no-preference){.store:not(.none) .service-prints.photos a:hover img{scale:1.055}}
+@media(max-width:1100px){
+ .store.store .Services .service-prints.photos:not(.list){grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+ .store[data-scene=sunset] .Hero[data-sunset] h1{font-size:clamp(36px,4.45vw,48px)}
+ .store .Hero[data-sunset] .stage{flex-basis:42%}
+ .store[data-scene=sunset] .Hero[data-sunset]{background-image:linear-gradient(90deg,var(--cream),color-mix(in srgb,var(--cream) 90%,transparent) 45%,transparent 78%),url(/campaign/skyline.jpg)}
+}
+@media(max-width:760px){
+ .store[data-scene=sunset] .Hero[data-sunset]{background-image:linear-gradient(var(--cream) 0%,var(--cream) 48%,transparent 83%),url(/campaign/mobile.jpg);background-size:100% 100%,auto 50%;background-repeat:no-repeat;padding-block:36px 0;gap:34px;min-height:0}
+ .store[data-scene=sunset] .Hero[data-sunset] h1{font-size:clamp(34px,8vw,54px)}
+ .store[data-scene=sunset] .Hero[data-sunset] .kicker{font-size:10px;gap:5px;letter-spacing:.035em}
+ .store[data-scene=sunset] .Hero[data-sunset] .kicker:before{display:none}
+ .store[data-scene=sunset] .Hero[data-sunset] p{font-size:16px}
+ .store[data-scene=sunset] .Hero[data-sunset] .continuation{font-size:14px}
+ .store .Hero[data-sunset] .stage{flex:auto;width:min(96%,495px);aspect-ratio:1.39}
+ .store .Hero[data-sunset] .lamps{top:9%}
+ .store.store .section-grid>.Services:has(.photos){grid-template-columns:minmax(0,1fr);gap:16px}
+ .store .Services .service-intro{justify-self:start}
+ .store.store .Services .service-prints.photos:not(.list) a:nth-child(n){min-height:152px;aspect-ratio:auto;padding:14px;flex-direction:column-reverse;align-items:start;gap:12px;margin:0;font-size:21px}
+ .store.store .Services .photos a span:last-child{align-self:end;width:29px;height:29px}
+ .store.store .Services .service-prints.photos:not(.list){gap:9px}
+}
+@media(max-width:360px){.store.store .Services .service-prints.photos:not(.list) a:nth-child(n){font-size:18px;padding:9px}}
+
+@media(max-width:520px){.store.store .Services .service-prints.photos a img.study-signage{object-fit:contain;object-position:top;background:var(--ink)}}
+
+.store[data-scene=sunset]{--ink:#200e19;--gutter:5.25vw}
+.store[data-scene=sunset] nav .brand:has(.brand-symbol){padding:0;color:var(--wine);font-size:clamp(26px,2.95vw,50px);font-weight:900;line-height:1}
+.store[data-scene=sunset] nav .brand .brand-symbol{width:30%;height:16%;top:-10%;left:41%;background:#edb381;clip-path:polygon(0 25%,100% 0,64% 100%)}
+.store[data-scene=sunset] nav .brand-symbol:after{display:none}
+.store[data-scene=sunset] nav .brand:has(.brand-symbol) small{font-size:clamp(11px,.96vw,16px);font-weight:500}
+.store .Hero[data-sunset]:has(.city){background:linear-gradient(115deg,var(--veil) 15%,#ffe5d3 65%);min-height:var(--hero-height)}
+.store .Hero .city.stage{position:absolute;inset:0 0 0 auto;width:61%;height:100%;mask-image:linear-gradient(90deg,transparent,#000 19%);pointer-events:none}
+.city .camera{position:absolute;inset:0;background:url(/campaign/city.jpg) center/100% 107% no-repeat;background-position:top}
+.city .art{position:absolute;left:30%;top:36%;width:55%;height:42%;display:grid;place-items:center;transform:skewY(-13deg);color:var(--cream)}
+.city .art picture,.city .art img{width:100%;height:100%;position:absolute;object-fit:contain}
+.store .city .board-brand{font-size:2.05cqw}
+.store .city .board-brand strong{font-size:6.65cqw}
+.store .city .board-brand:before{height:1.9cqw;top:-1.65cqw}
+.store .city .board-brand:after{display:none}
+.store .Hero .ribbons{position:absolute;bottom:-1px;width:100%;left:0;height:26%;pointer-events:none}
+.store .Hero .slide-picker{position:absolute;right:2.5%;top:33%;display:grid}
+.store .Hero .slide-picker button,.store .Services .card-controls button{padding:0;background:transparent;color:var(--ink);border:0;width:42px;height:42px;margin:0;border-radius:50%}
+.store .Hero .slide-picker button[aria-pressed=true],.store .Services .card-controls button:last-child{background:var(--wine);color:var(--cream)}
+.store .benefits{display:flex;flex-wrap:wrap;justify-content:space-evenly;padding:16px 6%;gap:18px;background:color-mix(in srgb,var(--cream),#e9be9e 13%);font-size:13px}
+.store .benefits>div{display:flex;gap:20px;align-items:center;line-height:1.55}
+.store .benefits strong{display:block;font-size:14px}
+.store .benefits svg,.store .Services em{color:var(--wine)}
+.store .Services .card-controls{position:absolute;right:5%;display:flex;gap:10px;top:104px}
+.store .Services .card-controls button{background:#f2dfd4;font-size:23px}
+@media(min-width:1101px){
+.store[data-scene=sunset] nav.layout-split:not([data-spacing=tight],[data-spacing=generous]){min-height:84px;padding:10px 4.4vw 10px 5.25vw}
+.store[data-scene=sunset] nav>div{gap:2.2vw}
+.store[data-scene=sunset] nav>div>a{font-size:15px;font-weight:600}
+.store[data-scene=sunset] .Hero[data-sunset]:has(.city){padding:var(--section-padding,4.35vw) var(--gutter,5.25vw) var(--section-padding,2.9vw)}
+.store .Hero:has(.city)>div:first-child{max-width:48%}
+.store[data-scene=sunset] .Hero[data-sunset] h1{font-size:3.8vw;margin:.39em 0 .42em;line-height:.99;text-wrap:initial}
+.store[data-scene=sunset] .Hero[data-sunset] .kicker:before{display:none}
+.store[data-scene=sunset] .Hero[data-sunset] p{max-width:34vw;font-size:1.28vw;line-height:1.32;margin:0}
+.store[data-scene=sunset] .Hero[data-sunset] .continuation{font-size:1.05vw;max-width:29vw;margin-top:1.35em}
+.store.store .Hero[data-sunset] a{padding:13px 32px;font-size:16px}
+.store.store .Hero[data-sunset] .secondary-action{color:var(--ink)}
+.store.store .section-grid>.Services:has(.photos){position:relative;padding:var(--section-padding,32px) 5.25vw;gap:12px}
+.store .Services:has(.photos) :is(h1,h2){font-size:2.72vw;max-width:31vw;line-height:.96}
+.store .Services .service-intro{justify-self:start;margin-left:9vw;max-width:31vw;font-size:15px;align-self:start}
+.store.store .Services .service-prints.photos:not(.list){margin:16px -.8vw 0;gap:.86vw}
+.store.store .Services .service-prints.photos:not(.list) a:nth-child(n){aspect-ratio:1.71;font-size:1.6vw;padding:1.45vw 1.8vw;margin:0}
+.store .Services .photos a span:first-of-type{max-width:8.6vw}
+}
+@media(max-width:1100px){
+.store .Hero[data-sunset]:has(.city){flex-direction:column;padding-bottom:0;gap:24px}
+.store .Hero .city.stage{position:relative;width:100%;height:auto;aspect-ratio:1.6;mask-image:linear-gradient(transparent,#000 10%)}
+.store .Hero .slide-picker{inset:auto 3% 3% auto;display:flex;background:#fffd;border-radius:26px}
+.store .Hero .ribbons{height:8%;z-index:-1}
+.store .benefits>div{width:43%;gap:8px;font-size:12px}
+.store .Services .card-controls{position:static;grid-column:1/-1}
+}
+@media(prefers-reduced-motion:no-preference){
+.store:not(.none) .city:not([data-motion=off]) .camera{animation:push var(--pan,16s) ease-in-out infinite alternate}
+.store:not(.none) .city:not([data-motion=off]) .art{animation:illuminate var(--motion-duration) var(--ease)}
+.city:not([data-light=daylight]) .camera:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 10% 25% at 41% 36%,#ffd8ac36,transparent),radial-gradient(ellipse 11% 23% at 72% 23%,#ffd8ac38,transparent)}
+.store:not(.none) .city:not([data-motion=off]) .camera:before{content:"";position:absolute;bottom:5%;width:18%;height:2px;background:linear-gradient(90deg,transparent,#fff8d5);box-shadow:0 0 6px #ff7939;animation:traffic var(--drive,5s) linear infinite}
+}
+@keyframes push{to{transform:scale(1.018) translateX(.4%)}}
+@keyframes illuminate{from{opacity:.25;filter:brightness(.6)}}
+@keyframes traffic{from{transform:translateX(-100%) rotate(-3deg)}to{transform:translateX(600%) translateY(-2vw) rotate(-3deg)}}
+.store .Hero .city .art{top:27%;left:28%;transform:skewY(-13deg)!important;font-style:italic}
+.store .city .board-brand{gap:.6cqw;text-align:center;max-width:100%;overflow-wrap:anywhere}
+.store .city .board-brand strong{font-size:7.5cqw}
+.store .Hero .city .art .board-brand:has(strong:last-child) strong{font-size:4.3cqw}
+.store .Hero .city .camera{background-size:100% 109%}
+.store .Hero .city[data-light=dusk]{filter:brightness(.8)}
+.store .Hero .city[data-light=daylight]{filter:brightness(1.1)}
+.store .hero-actions span:after{content:"→"}
+.store .Services .section-eyebrow:before{content:"";display:inline-block;width:52px;border-top:2px solid;margin-right:14px;vertical-align:middle}
+.store .service-prints.photos a:after{background:linear-gradient(transparent 40%,color-mix(in srgb,var(--wine),transparent 35%) 75%,color-mix(in srgb,var(--wine),black 35%))}
+.store[data-scene=sunset] .Hero[data-sunset] .kicker{color:var(--ink);letter-spacing:.06em}
+@media(min-width:1101px){
+.store[data-scene=sunset] nav.layout-split:not([data-spacing=tight],[data-spacing=generous]){padding-block:12px 4px}
+.store.store[data-scene=sunset] nav>div>a:before{display:none}
+.store[data-scene=sunset] nav.layout-split.logo-left>div{flex:1;justify-content:center;margin-left:5vw}
+.store[data-scene=sunset] nav.layout-split.logo-left .nav-quote{margin-left:auto;padding:13px 24px}
+.store[data-scene=sunset] .Hero[data-sunset] h1{font-size:3.37vw;line-height:1.1}
+.store[data-scene=sunset] .Hero[data-sunset] p{max-width:35vw}
+.store[data-scene=sunset] .Hero[data-sunset] .continuation{max-width:30vw}
+.store[data-scene=sunset] .Hero[data-sunset] a{padding-block:11px}
+.store .Hero .city.stage{width:55%;right:6%;mask-image:none}
+.store .Services:has(.photos) :is(h1,h2){font-size:2.42vw;line-height:1.04}
+}
+@media(min-width:1101px){
+.store .Hero .city.stage:before{display:block;border-radius:0!important;mask:none;inset:0 -15% 0 90%;border:none;background:linear-gradient(#a69ab1,#e6b8a8 51%,#ffb688 68%,#702d39)}
+.store .Hero .city.stage:after{display:none}
+.store .Hero .city.stage{background:linear-gradient(115deg,#fceddf,#ffe5d3)}
+.store .Hero .city .camera{mask-image:linear-gradient(90deg,transparent,#000 18%,#000 97%,transparent)}
+.store .Services:has(.photos) :is(h1,h2){text-wrap:initial;max-width:33vw}
+.store .Services .photos a span:first-of-type{max-width:9.5vw}
+.store[data-scene=sunset] nav.layout-split.logo-left>div{margin-left:8.7vw}
+.store .Hero .city .art{top:25%;left:26%}
+.store .Hero .city .board-brand span{font-size:2.25cqw}
+}
+.store .city[data-camera=slow]{--pan:30s}
+.store .city[data-traffic=slow]{--drive:10s}
+.store .city[data-camera=still] .camera,.store .city[data-traffic=off] .camera:before{animation:none!important}
+.store .city[data-traffic=off] .camera:before{display:none}
+.store .city[data-shadow=strong] .art{filter:drop-shadow(0 3px 4px #230d11)}
+@media(max-width:760px){.store .city[data-mobile=static] .camera,.store .city[data-mobile=static] .camera:before{animation:none!important}}

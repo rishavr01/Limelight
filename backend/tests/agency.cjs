@@ -94,6 +94,11 @@ async function test() {
     content: { name: "Test", navigation: "", sections: [] },
   });
   assert.equal(await call("site"), "null");
+  await call("site/overview", null, null, "GET", 401);
+  await call("site/overview", emp, null, "GET", 403);
+  const overview = await call("site/overview",web);
+  assert.equal(overview.live,null);
+  assert.equal(overview.enquiries,undefined);
   // Stub only the provider boundary. Exercise real multipart handling, DB and permissions.
   process.env.CLOUDINARY_CLOUD_NAME = "isolated";
   require("cloudinary").v2.uploader.upload_stream = (options, callback) =>
@@ -140,13 +145,22 @@ async function test() {
   assert.deepEqual(removed, [unused.publicId]);
   const first = await upload(),
     second = await upload();
+  const comparison = await upload();
   const content = {
     navigation: "",
     name: "Test",
     logo: first.url,
-    sections: [{ kind: "Portfolio", text: "", heading: "Photo", image: second.url }],
+    sections: [{ kind: "Portfolio", text: "", heading: "Photo", image: second.url, beforeImage: comparison.url }],
   };
+  await call("site/versions", web, { published: true, content: { ...content, pageContactPublished: "false" } }, "POST", 400);
+  for (const patch of [{boardLight:"unknown"},{trigger:"invalid"},{screenVideo:true,backdrop:true},{regionMap:"javascript:bad"},{heroHeight:130},{composition:"missing"},{overlay:95},{mobileImage:"https://example.test/unmanaged.png"},{extraVideo:first.url},{guided:"yes"},{footerLinks:"Policy javascript:bad"}])
+    await call("site/versions",web,{published:false,content:{...content,sections:[{...content.sections[0],...patch}]}},"POST",400);
+  await call("site/versions",web,{published:true,content,withdrawn:true});
+  assert.deepEqual(await call("site"),{withdrawn:true,sections:[]});
+  await call("site/versions",web,{published:true,content:{...content,pagePortfolioPublished:false}});
+  assert.deepEqual((await call("site")).sections,[]);
   await call("site/versions", web, { published: true, content });
+  await call("site/media/" + comparison._id, web, { archived: true }, "PUT", 400);
   assert.equal((await call("site")).sections[0].image, second.url);
   await call("site/versions", web, { baseVersion: "initial", published: true, content }, "POST", 409);
   await call("site/media/" + first._id, web, { archived: true }, "PUT", 400);
@@ -172,6 +186,13 @@ async function test() {
   const client = await create("clients", { companyName: "Test client" });
   const location = await create("locations", { kind: "state", name: "Bihar" });
   const project = await create("projects", { client, name: "Test project", locations: [location] });
+  const approved={heading:"Window concept",text:"Approved copy",approved:true};
+  for(const wrong of [web,websiteSuper,emp,godown])await call("site/releases/"+project,wrong,approved,"POST",403);
+  await call("site/releases/"+project,admin,{...approved,approved:false},"POST",400);
+  await call("site/releases/"+project,admin,{...approved,client},"POST",201);
+  assert.deepEqual(await call("site/releases",web),[{heading:approved.heading,text:approved.text}]);
+  assert(!(JSON.stringify(await call("site"))).includes(approved.text));
+  console.log("Approved copy handoff, projection and portal boundaries OK");
   const outlet = await create("outlets", {
     client,
     name: "First site",
@@ -407,6 +428,7 @@ async function test() {
     await page.route("**/*", (route) => {
       const url = new URL(route.request().url());
       if (url.origin === base || ["blob:", "data:"].includes(url.protocol)) return route.continue();
+      if (url.hostname === "res.cloudinary.com" && url.pathname.includes("/isolated/")) return route.fulfill({ status: 200, contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64") });
       return route.abort();
     });
     page.on("response", async (r) => {
@@ -414,9 +436,13 @@ async function test() {
     });
     page.on("pageerror", (e) => console.log(e.message));
     const errors = [];
+    page.on("requestfailed", (request) => {
+      if (!(new URL(request.url()).hostname === "res.cloudinary.com" && request.url().includes("/isolated/")))
+        errors.push(`Request failed: ${request.url()}`);
+    });
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (e) => {
-      if (e.type() === "error") errors.push(e.text());
+      if (e.type() === "error" && !e.text().includes("Failed to load resource: net::ERR_FAILED")) errors.push(e.text());
     });
     assert.equal((await fetch(base+"/api/unknown")).status,404);
     assert.equal((await fetch(base+"/assets/unknown.js")).status,404);
@@ -435,10 +461,23 @@ async function test() {
     );
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert(await page.locator(".hamburger").evaluate((el) => el.clientHeight < 60));
+    const checkSkyline = async () => {
+      const path = await page.locator(".Hero[data-sunset] .city .camera").evaluate(async el => {
+        const src = getComputedStyle(el).backgroundImage.match(/url\("([^"]+)"\)/)[1];
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        return new URL(src).pathname;
+      });
+      assert.equal(path, page.viewportSize().width <= 760 ? "/campaign/city-small.jpg" : "/campaign/city.jpg");
+    };
+    await checkSkyline();
     for (const width of [390, 768, 1200]) {
       await page.setViewportSize({ width, height: 844 });
+      await checkSkyline();
       await go("/");
       await page.locator(".Hero").waitFor();
+      await checkSkyline();
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       console.log(
         "Home",
@@ -450,13 +489,15 @@ async function test() {
       );
     }
     await page.emulateMedia({ reducedMotion: "reduce" });
-    assert.equal(await page.locator(".billboard").evaluate((el) => getComputedStyle(el).transform), "none");
+    await page.locator(".city[data-quality=static]").waitFor();
+    assert.equal(await page.locator(".city .camera").evaluate(el=>getComputedStyle(el).animationName),"none");
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.locator(".billboard").click();
-    await page.getByText("Hoardings", { exact: true }).first().waitFor();
+    await page.locator(".slide-picker button").nth(2).click();
+    await page.locator(".city .art").getByText("Signage Solutions", { exact: true }).waitFor();
     await page.setViewportSize({ width: 1200, height: 760 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.setViewportSize({ width: 390, height: 844 });
+    await checkSkyline();
     await call("site/versions", web, { published: true, content: publicPage });
     await go("/request-quote");
     await page.getByText("Request", { exact: true }).waitFor();
@@ -474,30 +515,61 @@ async function test() {
       await page.getByRole("button", { name: device, exact: true }).click();
       const frame = page.frameLocator("iframe");
       await frame.locator("h1").waitFor();
+      await frame.locator("body").evaluate(el => new Promise(resolve => {
+        const win = el.ownerDocument.defaultView;
+        if (win.document.readyState === "complete") resolve();
+        else win.addEventListener("load", () => resolve(), { once: true });
+      }));
       assert.equal(
         await frame.locator("body").evaluate((el) => el.ownerDocument.defaultView.innerWidth),
         width,
       );
     }
+    await page.getByLabel("Preview mode").selectOption("published");
+    await page.getByText("Published website preview", { exact: true }).waitFor();
+    await page.frameLocator("iframe").locator("h1").waitFor();
+    await page.getByRole("button", { name: "Refresh preview" }).click();
+    await page.frameLocator("iframe").locator("h1").waitFor();
+    await page.getByLabel("Preview mode").selectOption("draft");
+    await page.getByText("Private draft preview", { exact: true }).waitFor();
+    await page.getByText("Brand, navigation, SEO, contact & motion", { exact: true }).click();
+    await page.getByLabel("logoWidth", { exact: true }).fill("220");
+    await page.getByLabel("Logo animation", { exact: true }).selectOption("pulse");
+    await page.getByLabel("logoAnimationDuration", { exact: true }).fill("900");
+    await page.getByLabel("logoAnimationIntensity", { exact: true }).fill("0.8");
     await page.locator(".builder").getByLabel("heading", { exact: true }).fill("Live heading");
-    await page.frameLocator("iframe").getByText("Live heading", { exact: true }).waitFor();
+    await page.frameLocator("iframe").locator("h1").filter({ hasText: "Live heading" }).waitFor();
     await page.getByText("Import PowerPoint", { exact: true }).click();
     const { zipSync, strToU8 } = require("../../frontend/node_modules/fflate");
     await page.setInputFiles("input[type=file]", {
       name: "test.pptx",
       mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-      buffer: Buffer.from(
-        zipSync({ "ppt/slides/slide1.xml": strToU8('<a:t xmlns:a="urn:test">Reviewed</a:t>') }),
-      ),
+      buffer: Buffer.from(zipSync({
+        "ppt/slides/slide1.xml": strToU8('<p:sld xmlns:p="urn:p" xmlns:a="urn:a" xmlns:r="urn:r"><p:cSld><p:spTree><p:pic><p:blipFill><a:blip r:embed="rId1"/></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr></p:pic><p:sp><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr><p:txBody><a:p><a:r><a:t>Reviewed slide</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>'),
+        "ppt/slides/_rels/slide1.xml.rels": strToU8('<Relationships xmlns="urn:rels"><Relationship Id="rId1" Target="../media/image1.png" Type="image"/></Relationships>'),
+        "ppt/media/image1.png": Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"),
+      })),
     });
+    await page.locator('input[type="checkbox"]').last().check();
+    await page.getByRole("button", { name: "Upload 1 reviewed images" }).click();
+    await page.getByRole("button", { name: /Portfolio \(hidden\)/ }).waitFor();
+    await page.getByText("Import PowerPoint", { exact: true }).click();
     await page.getByText("Review slide text (1)").click();
+    await page.getByRole("button", { name: "Add as hidden draft service" }).click();
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await page.getByText("Saved", { exact: true }).waitFor();
+    assert(!(await call("site")).sections.some(s => s.kind === "Product"), "imported service remains draft and hidden");
+    await page.getByText("Import PowerPoint", { exact: true }).click();
     await page.getByText("Add edited text", { exact: false }).click();
     await page.getByText("Publish", { exact: true }).click();
-    await page.getByText("Published", { exact: true }).waitFor();
+    await page.locator("strong[role=status]").filter({hasText:/^Published$/}).waitFor();
     assert.equal((await call("site")).sections[0].heading, "Live heading");
+    assert.equal((await call("site")).logoWidth, "220");
+    assert.equal((await call("site")).logoAnimation, "pulse");
+    assert.equal((await call("site")).logoAnimationDuration, "900");
     await page.getByRole("button", { name: "History", exact: true }).click();
-    await page.getByRole("button", { name: "Compare with editor" }).nth(1).click();
-    await page.getByText("Live heading", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Compare with editor" }).first().click();
+    await page.getByRole("table").waitFor();
     const button = (name) => page.getByRole("button", { name, exact: true }).first();
     await button("Products").click();
     await page.fill("input[name=product]", "LED display");
@@ -507,17 +579,18 @@ async function test() {
     await page.getByText("Saved", { exact: true }).waitFor();
     assert(!(await call("site")).sections.some(s => s.kind === "Product"));
     await button("Publish").click();
-    await page.getByText("Published", { exact: true }).waitFor();
+    await page.locator("strong[role=status]").filter({hasText:/^Published$/}).waitFor();
     await go("/services");
     await button("Displays").click();
-    await page.getByText("Request a quote", { exact: true }).click();
+    await page.getByText("View service details ↗", { exact: true }).click();
+    await page.getByText("Request a quotation ↗", { exact: true }).click();
     await page.locator("select[name=service]").waitFor();
     assert.equal(await page.inputValue("select[name=service]"), "LED display");
     await go("/store-admin");
     await button("History").click();
     await page.getByRole("button", { name: "Restore in editor" }).nth(2).click();
     await button("Publish").click();
-    await page.getByText("Published", { exact: true }).waitFor();
+    await page.locator("strong[role=status]").filter({hasText:/^Published$/}).waitFor();
     assert(!(await call("site")).sections.some(s => s.kind === "Product"));
     console.log("Product draft, category, publishing, quote and restoration OK");
     await page.evaluate(() => localStorage.clear());
@@ -525,6 +598,7 @@ async function test() {
     await page.fill("input[name=email]", "super_admin@test.invalid");
     await page.fill("input[name=password]", password);
     await page.click("button[type=submit]");
+    await page.getByRole("button", { name: "ERP Management" }).click();
     await page.waitForURL("**/erp");
     await page.getByText("Measured sq ft", { exact: true }).waitFor();
     await go("/enquiries");
@@ -622,6 +696,19 @@ async function test() {
       "Mobile home, portals, slide import, publish, ERP login, Recce refresh and print PDF, project modal, console OK",
     );
   }
+  app.locals.privateAttachment=async()=>({public_id:"private/test.pdf"});
+  for(const valid of [false,true]){
+    const payload=new FormData();
+    for(const [k,v] of Object.entries({customer:"Attachment",mobile:"1234567890",service:"Print",material:"Flex"}))payload.set(k,v);
+    payload.set("file",new Blob([valid?"%PDF-1.4\n%%EOF":"invalid"],{type:"application/pdf"}),"brief.pdf");
+    const response=await fetch(base+"/api/site/enquiries",{method:"POST",body:payload});
+    assert.equal(response.status,valid?201:400);
+  }
+  const attachments=await m.model("WebsiteEnquiry").find({customer:"Attachment"});
+  assert.equal(attachments.length,1);
+  assert.equal(attachments[0].material,"Flex");
+  assert.equal(attachments[0].attachmentKind,"pdf");
+  console.log("PDF signature, private storage stub and material persistence OK");
 }
 test()
   .catch((e) => {

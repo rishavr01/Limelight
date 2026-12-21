@@ -4,14 +4,22 @@ import { createPortal } from "react-dom";
 export function Preview({ children, paths }) {
   const [width, resize] = useState(390),
     [path, go] = useState("/"),
+    [mode, setMode] = useState("draft"),
     [doc, mount] = useState(null),
-    [scale, zoom] = useState(1);
+    [scale, zoom] = useState(1),
+    [refresh, reload] = useState(0),
+    [fullScreen, setFullScreen] = useState(false);
   const box = useRef(null);
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => zoom(Math.min(1, entry.contentRect.width / width)));
     observer.observe(box.current);
     return () => observer.disconnect();
   }, [width]);
+  useEffect(() => {
+    const update = () => setFullScreen(document.fullscreenElement === box.current);
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, []);
   function init(e) {
     const d = e.currentTarget.contentDocument;
     document
@@ -33,6 +41,7 @@ export function Preview({ children, paths }) {
   return (
     <div>
       <div className="tools">
+        <label>Preview mode<select aria-label="Preview mode" value={mode} onChange={(e) => setMode(e.target.value)}><option value="draft">Unsaved draft</option><option value="published">Published site</option></select></label>
         {Object.entries({ Desktop: 1440, Tablet: 768, Mobile: 390 }).map(([label, w]) => (
           <button key={w} aria-pressed={width === w} onClick={() => resize(w)}>
             {label}
@@ -46,9 +55,14 @@ export function Preview({ children, paths }) {
         <span>
           {width} px · {Math.round(scale * 100)}%
         </span>
+        <strong role="status">{mode === "draft" ? "Private draft preview" : "Published website preview"}</strong>
+        <button type="button" onClick={() => reload((v) => v + 1)}>Refresh preview</button>
+        <button type="button" aria-pressed={fullScreen} onClick={() => document.fullscreenElement ? document.exitFullscreen?.() : box.current?.requestFullscreen?.()}>{fullScreen ? "Exit full screen" : "Full screen"}</button>
+        {mode === "published" && <button type="button" onClick={() => window.open(new URL(path, location.origin), "_blank", "noopener,noreferrer")}>Open published site in new tab ↗</button>}
       </div>
       <div ref={box} style={{ overflow: "hidden", height: Math.ceil(850 * scale), background: "#eee" }}>
         <iframe
+          key={refresh}
           title="Live storefront"
           srcDoc="<!doctype html><html><head></head><body></body></html>"
           onLoad={init}
@@ -60,7 +74,7 @@ export function Preview({ children, paths }) {
             transform: "scale(" + scale + ")",
           }}
         />
-        {doc && createPortal(children(path), doc.body)}
+        {doc && createPortal(children(path, mode), doc.body)}
       </div>
     </div>
   );

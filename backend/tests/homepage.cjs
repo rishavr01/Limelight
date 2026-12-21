@@ -20,7 +20,9 @@ async function run() {
   app.locals.previewAsset = async file => {
     const kind = file.mimetype.startsWith("video") ? "video" : "image";
     const id = randomUUID();
-    const url = "/preview-assets/" + id;
+    const url = file.originalname.startsWith("responsive-check")
+      ? `https://res.cloudinary.com/demo/image/upload/v1/${id}.jpg`
+      : "/preview-assets/" + id;
     assets.set(url,file);
     return { kind, public_id:id, secure_url:url };
   };
@@ -32,6 +34,10 @@ async function run() {
   context.setDefaultTimeout(6000);
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
+    if (url.hostname === "res.cloudinary.com") {
+      const cloudAsset = [...assets.entries()].find(([path]) => path.endsWith(url.pathname.split("/").at(-1)))?.[1];
+      return cloudAsset ? route.fulfill({contentType:cloudAsset.mimetype,body:cloudAsset.buffer}) : route.abort();
+    }
     const file = assets.get(url.pathname);
     if (file) return route.fulfill({contentType:file.mimetype,body:file.buffer});
     return url.origin === base ? route.continue() : route.abort();
@@ -39,6 +45,7 @@ async function run() {
   const page = await context.newPage(), live = await context.newPage();
   const errors = [];
   for (const tab of [page,live]) {
+    tab.on("response", response => { if (response.status() >= 400) console.error(response.status(), new URL(response.url()).pathname); });
     tab.on("pageerror", e => errors.push(e.message));
     tab.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()); });
   }
@@ -64,8 +71,69 @@ async function run() {
   };
   await builder.waitFor();
   await live.goto(base+"/");
-  const defaults = ["Hero","About","Experience","Services","Workshop","Coverage","Why us","Quotation","Contact","Footer"];
-  const extras = ["Custom","Portfolio","Clients","Machinery","Testimonials","Product"];
+  await live.getByRole("heading", {name:"Making Brands Visible. Creating Lasting Impact."}).waitFor();
+  for (const [name, href] of [["Explore Our Services","/services"],["Request a Quotation","/request-quote"]])
+    assert.equal(await live.locator(".Hero").getByRole("link",{name,exact:true}).getAttribute("href"),href);
+  await page.getByLabel("Autosave in this tab").check();
+  await field(editor,"heading").fill("Local recovery test");
+  await page.waitForFunction(()=>Object.keys(sessionStorage).some(k=>k.startsWith("limelight:editor:")&&sessionStorage.getItem(k).includes("Local recovery test")),null,{timeout:5000});
+  await page.reload();
+  await button("Recover unsaved draft").click();
+  assert.equal(await field(editor,"heading").inputValue(),"Local recovery test");
+  await page.getByLabel("Autosave in this tab").check();
+  await page.getByLabel("Autosave in this tab").uncheck();
+  await page.reload();
+  await builder.waitFor();
+  assert.notEqual(await field(editor,"heading").inputValue(),"Local recovery test");
+  console.log("Opt-in recovery and clearing local changes OK");
+  await button("Overview").click();
+  await page.getByLabel("Find a module").fill("billboard");
+  await page.locator(".destinations button").click();
+  const panel=page.locator(".board-panel");
+  await panel.getByLabel("Billboard lighting").selectOption("spotlights");
+  await button("Undo").click();
+  assert.equal(await panel.getByLabel("Billboard lighting").inputValue(),"daylight");
+  await button("Redo").click();
+  assert.equal(await panel.getByLabel("Billboard lighting").inputValue(),"spotlights");
+  await panel.getByLabel("Billboard shadow").selectOption("strong");
+  await panel.getByLabel("Interactive movement").selectOption("pointer");
+  await panel.getByLabel("Scene quality").selectOption("low");
+  await panel.getByLabel("Environment").selectOption("night");
+  await panel.getByLabel("Traffic").selectOption("off");
+  await field(panel,"boardText").fill("Studio artwork");
+  await save(true);
+  await live.reload();
+  await live.locator('.city[data-environment="night"][data-quality="low"][data-traffic="off"]').waitFor();
+  await page.frameLocator("iframe").getByText("Studio artwork").waitFor();
+  await live.getByLabel("Search questions").fill("measurements");
+  assert.equal(await live.locator(".faq-list details").count(),1);
+  await live.locator(".faq-list summary").press("Enter");
+  assert.equal(await live.locator(".faq-list details[open]").count(),1);
+  const wizard = live.locator(".quote");
+  await wizard.locator("select[name=service]").selectOption({index:1});
+  await wizard.getByText("Continue →").click();
+  await wizard.locator("[name=budget]").fill("12500");
+  await wizard.locator("[name=material]").fill("Acrylic");
+  await wizard.locator(".quote-recovery summary").click();
+  await wizard.getByText("Save choices").click();
+  await wizard.locator("[name=material]").fill("");
+  await wizard.getByText("Restore choices").click();
+  assert.equal(await wizard.locator("[name=material]").inputValue(),"Acrylic");
+  await wizard.locator("textarea").fill("Isolated guided request");
+  await wizard.getByText("Continue →").click();
+  await wizard.locator("input[name=city]").fill("Bhagalpur");
+  await wizard.getByText("Continue →").click();
+  await wizard.locator("input[name=customer]").fill("Local test");
+  await wizard.locator("input[name=mobile]").fill("1234567890");
+  await wizard.getByText("Continue →").click();
+  await wizard.locator("dd").getByText("Bhagalpur").waitFor();
+  await wizard.getByText("Back").click();
+  await wizard.getByText("Continue →").click();
+  await wizard.getByText("Send request ↗").click();
+  await wizard.getByText(/request has been received/).waitFor();
+  assert.equal(await mongoose.model("WebsiteEnquiry").countDocuments({description:"Isolated guided request",budget:"12500",material:"Acrylic"}),1);
+  const defaults = ["Simulator","Materials","Process","Hero","About","Experience","Services","Workshop","Coverage","Why us","FAQ","Quotation","Contact","Footer"];
+  const extras = ["Comparison","Tour","Custom","Portfolio","Clients","Machinery","Testimonials","Product","Gallery","Timeline","Statistics","Text","Image","Video","Image and Text","Call to Action","Custom Content","Location","Brochure","Mission","Vision","Team","Values","Awards","Certifications"];
   assert.equal(await builder.locator("button[draggable]").count(),defaults.length);
   for(const kind of [...defaults,...extras]) {
     if (defaults.includes(kind)) await pick(kind);
@@ -79,17 +147,34 @@ async function run() {
     await field(editor,"text").fill(text);
     await field(editor,"button").fill("Details "+kind);
     await field(editor,"href").fill("/about");
-    if (["Product","Portfolio"].includes(kind)) await field(editor,"category").fill("Outdoor");
+    if (["Product","Portfolio"].includes(kind)) { await field(editor,"category").fill("Outdoor"); await field(editor,"slug").fill(kind.toLowerCase()+"-custom"); }
     if (kind === "Quotation") {
       await editor.getByText("Quotation form labels").click();
       await field(editor,"label_customer").fill("Your full name");
       await field(editor,"submitLabel").fill("Ask for pricing");
+    }
+    if (kind==="Hero") {
+      await editor.getByText("Layout, page and colours").click();
+      await editor.getByLabel("Composition").selectOption("reverse");
+      await editor.getByLabel("Hero action alignment").selectOption("center");
+      await editor.getByLabel("Image focal point").selectOption("right");
+      await editor.getByLabel("Minimum height").fill("72");
+      await editor.getByLabel("Image shade").fill("32");
+      await editor.getByLabel("Slide direction").selectOption("down");
+      await editor.getByLabel("Motion easing").selectOption("linear");
+    }
+    if(kind==="Portfolio") {
+      await field(editor,"place").fill("Test location");
+      await field(editor,"objective").fill("Local example");
+      await field(editor,"metaTitle").fill("Preview project");
+      await editor.getByLabel("Feature at full width").check();
     }
     const draft = await save(false);
     assert(draft.sections.some(s => s.kind === kind && s.heading === heading && s.text === text));
     const before = await (await fetch(base+"/api/site")).json();
     assert(!before?.sections.some(s=>s.heading === heading));
     await page.reload();
+    await page.locator(".builder").waitFor();
     await pick(kind);
     assert.equal(await field(editor,"heading").inputValue(),heading);
     await save(true);
@@ -100,10 +185,29 @@ async function run() {
     assert((await block.textContent()).includes(text),kind);
     assert.equal(await block.getByText("Details "+kind,{exact:true}).getAttribute("href"),"/about");
     if (kind === "Quotation") {
+      await block.locator("select[name=service]").selectOption({index:1});
+      for(let step=1;step<=3;step++) await block.getByText("Continue →").click();
       await block.getByLabel("Your full name").waitFor();
+      await block.getByLabel("Your full name").fill("Test");
+      await block.locator("input[name=mobile]").fill("1234567890");
+      await block.getByText("Continue →").click();
       await block.getByText("Ask for pricing").waitFor();
     }
-    if (kind === "Services") assert.equal(await block.locator(".tiles a").first().getAttribute("href"),"/request-quote?service=Description%20for%20Services");
+    if (kind==="Hero") {
+      await block.locator('.stage[data-light="spotlights"][data-shadow="strong"]').waitFor();
+      await block.getByText("Studio artwork").waitFor();
+      assert.equal(await block.evaluate(el=>el.classList.contains("composition-reverse")),true);
+      const style=await block.evaluate(el=>["--hero-height","--focus","--overlay","--actions","--ease","--shift"].map(k=>el.style.getPropertyValue(k)));
+      assert.deepEqual(style,["72svh","right","0.32","center","linear","-28px"]);
+    }
+    if(kind==="Portfolio") {
+      await block.getByLabel("Filter by location").selectOption("Test location");
+      await block.getByRole("searchbox").fill("missing");
+      await block.getByText(/No matches/).waitFor();
+      await block.getByRole("searchbox").fill("revised");
+      await block.locator(".featured .gallery-card").waitFor();
+    }
+    if (kind === "Services") assert.equal(await block.locator(".tiles a").first().getAttribute("href"),"/services/description-for-services");
     console.log(kind,"draft, editor refresh, publish, storefront refresh, heading, text and link OK");
   }
   await pick("About");
@@ -123,11 +227,40 @@ async function run() {
   await editor.getByText("Layout, page and colours").click();
   for(const [key,value] of Object.entries({background:"#eddecb",foreground:"#301020",font:"Georgia",padding:"52",anchor:"company",align:"center"}))
     await field(editor,key).fill(value);
-  await global.locator("summary").click();
-  for(const [key,value] of Object.entries({navigation:"Company /about",social:"https://example.com/social",maps:"https://example.com/maps",whatsapp:"919999999999",logoHeight:"85",speed:"430",name:"New brand",title:"Acceptance SEO title",description:"Acceptance SEO description"}))
+  await global.locator("summary").first().click();
+  for(const [key,value] of Object.entries({navigation:"Company /about\nServices /services",navQuoteLabel:"Ask for a quotation",social:"https://example.com/social",maps:"https://example.com/maps",whatsapp:"919999999999",logoHeight:"85",speed:"430",name:"New brand",title:"Acceptance SEO title",description:"Acceptance SEO description",seoSiteUrl:"https://limelight.example"}))
     await field(global,key).fill(value);
+  await field(global,"logoWidth").fill("220");
+  await button("Reset header defaults").click();
+  assert.equal(await field(global,"logoWidth").inputValue(),"200");
+  await field(global,"logoWidth").fill("220");
+  assert.equal(await field(global,"logoHeight").inputValue(),"60");
+  await field(global,"logoHeight").fill("85");
+  await field(global,"logoGap").fill("18");
+  await global.getByLabel("Header alignment").selectOption("center");
+  await field(global,"mobileLogoWidth").fill("170");
+  await global.getByLabel("Mobile alignment").selectOption("right");
+  await field(global,"heroLogoWidth").fill("250");
+  await global.getByLabel("Hero alignment").selectOption("center");
+  await field(global,"footerLogoWidth").fill("190");
+  await global.getByLabel("Footer alignment").selectOption("right");
+  await global.getByLabel("Logo animation",{exact:true}).selectOption("pulse");
+  await global.getByLabel("Mobile logo animation",{exact:true}).selectOption("float");
+  await field(global,"logoAnimationDuration").fill("900");
+  await field(global,"logoAnimationDelay").fill("40");
+  await field(global,"logoAnimationIntensity").fill("0.8");
+  await global.getByLabel("Page transition",{exact:true}).selectOption("rise");
+  await field(global,"Page transition duration").fill("300");
   await field(global,"Animation").selectOption("none");
-  await save(true);
+  await page.getByText("Search appearance by page").click();
+  await page.getByLabel("SEO page").selectOption("About");
+  await page.getByLabel("Page title").fill("About Limelight");
+  await page.getByLabel("Meta description").fill("Company profile metadata");
+  await page.getByLabel("Social sharing title").fill("About our company");
+  await page.getByLabel("Canonical HTTPS URL").fill("https://limelight.example/about");
+  await page.getByLabel("Hide this page from search indexing").check();
+  const brandingVersion=await save(true);
+  assert.deepEqual(Object.fromEntries(["logoWidth","logoGap","logoAlign","mobileLogoWidth","mobileLogoAlign","heroLogoWidth","heroLogoAlign","footerLogoWidth","footerLogoAlign","logoAnimation","mobileLogoAnimation","logoAnimationDuration","logoAnimationDelay","logoAnimationIntensity","pageTransition","pageTransitionDuration"].map(key=>[key,brandingVersion[key]])),{logoWidth:"220",logoGap:"18",logoAlign:"center",mobileLogoWidth:"170",mobileLogoAlign:"right",heroLogoWidth:"250",heroLogoAlign:"center",footerLogoWidth:"190",footerLogoAlign:"right",logoAnimation:"pulse",mobileLogoAnimation:"float",logoAnimationDuration:"900",logoAnimationDelay:"40",logoAnimationIntensity:"0.8",pageTransition:"rise",pageTransitionDuration:"300"});
   await live.reload();
   await live.locator("#company").waitFor();
   const style = await live.locator("#company").evaluate(el => {
@@ -135,7 +268,8 @@ async function run() {
     return [s.backgroundColor,s.color,s.fontFamily,s.paddingTop,s.textAlign];
   });
   assert.deepEqual(style,["rgb(237, 222, 203)","rgb(48, 16, 32)","Georgia","52px","center"]);
-  assert.equal(await live.locator("nav .brand").textContent(),"New brand");
+  assert.equal(await live.locator("nav .brand").evaluate(el=>el.firstChild.textContent),"New brand");
+  assert.equal(await live.locator("nav .brand small").textContent(),"Advertising & Marketing Network");
   assert.equal(await live.title(),"Acceptance SEO title");
   assert.equal(await live.locator('meta[name="description"]').getAttribute("content"),"Acceptance SEO description");
   assert.equal(await live.locator('meta[property="og:title"]').getAttribute("content"),"Acceptance SEO title");
@@ -144,7 +278,87 @@ async function run() {
   await live.locator("#Contact a[href='https://example.com/maps']").waitFor();
   await live.locator("#Footer a[href='https://example.com/social']").waitFor();
   await live.locator("a[href='https://wa.me/919999999999']").waitFor();
+  await live.getByRole("link",{name:"Ask for a quotation"}).waitFor();
+  await live.goto(base+"/about");
+  await live.waitForFunction(() => document.title === "About Limelight");
+  assert.equal(await live.title(),"About Limelight");
+  assert.equal(await live.locator('meta[name="description"]').getAttribute("content"),"Company profile metadata");
+  assert.equal(await live.locator('meta[property="og:title"]').getAttribute("content"),"About our company");
+  assert.equal(await live.locator('meta[name="robots"]').getAttribute("content"),"noindex,nofollow");
+  assert.equal(await live.locator('link[rel="canonical"]').getAttribute("href"),"https://limelight.example/about");
+  const sitemap = await (await fetch(base+"/sitemap.xml")).text();
+  assert(!sitemap.includes("https://limelight.example/about"));
+  assert(sitemap.includes("https://limelight.example/services"));
+  assert(sitemap.includes("https://limelight.example/services/product-custom"));
+  assert(sitemap.includes("https://limelight.example/portfolio/portfolio-custom"));
+  const robots = await (await fetch(base+"/robots.txt")).text();
+  assert(robots.includes("Disallow: /store-admin") && robots.includes("Disallow: /api"));
+  await page.getByLabel("SEO page").selectOption("Contact");
+  await page.getByLabel("Publish this page when the site is published").uncheck();
+  await save(true);
+  await live.goto(base+"/contact");
+  await live.getByRole("heading",{name:"Page unavailable"}).waitFor();
+  assert(!(await (await fetch(base+"/sitemap.xml")).text()).includes("https://limelight.example/contact"));
+  await page.getByLabel("Publish this page when the site is published").check();
+  await save(true);
+  await live.goto(base+"/");
+  await live.goto(base+"/services/product-custom");
+  await live.locator(".public-detail h1").waitFor();
+  assert.equal(await live.locator(".public-detail h1").textContent(),"Product revised");
+  await live.getByRole("link",{name:/Request a quotation/}).waitFor();
+  const serviceSchema = JSON.parse(await live.locator("#limelight-structured-data").textContent());
+  assert.equal(serviceSchema["@type"],"Service");
+  await live.goto(base+"/portfolio/portfolio-custom");
+  await live.locator(".public-detail h1").waitFor();
+  assert.equal(await live.locator(".public-detail h1").textContent(),"Portfolio revised");
+  await live.getByText("Local example").waitFor();
+  assert.equal(await live.title(),"Preview project");
+  const portfolioSchema = JSON.parse(await live.locator("#limelight-structured-data").textContent());
+  assert.equal(portfolioSchema["@type"],"CreativeWork");
+  await live.goto(base+"/");
+  await live.locator(".store nav").waitFor();
+  for (const width of [320,360,390,414,768,1024,1440,1920]) {
+    await live.setViewportSize({width,height:900});
+    const overflow = await live.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    assert.equal(overflow,false,`no horizontal overflow at ${width}px`);
+  }
+  console.log("Service and portfolio detail pages, structured data and sitemap entries OK");
+  console.log("Per-page SEO, canonical/no-index metadata, sitemap filtering and robots exclusions OK");
   console.log("Duplicate, move, hide, enable, delete, style, motion, navigation and contact links OK");
+  await pick("About");
+  await editor.getByText("Section animation").click();
+  await field(editor,"Section animation").selectOption("slide");
+  await field(editor,"animationDuration").fill("820");
+  await field(editor,"animationDelay").fill("120");
+  await field(editor,"animationIntensity").fill("0.8");
+  await field(editor,"Mobile animation").selectOption("fade");
+  await field(editor,"Hover effect").selectOption("lift");
+  await field(editor,"Text animation").selectOption("rise");
+  await field(editor,"Image animation").selectOption("scale");
+  await field(editor,"Mobile text animation").selectOption("fade");
+  await field(editor,"Mobile image animation").selectOption("scale");
+  await save(true);
+  await live.reload();
+  await live.locator("#company.motion-slide").waitFor();
+  assert.equal(await live.locator("#company").evaluate(el=>getComputedStyle(el).animationName),"motion-slide");
+  assert(await live.locator("#company.mobile-motion-fade.hover-lift").count());
+  await live.locator("#company h2.text-motion-rise.mobile-text-fade").waitFor();
+  assert.equal(await live.locator("#company").evaluate(el=>el.style.getPropertyValue("--motion-duration")),"820ms");
+  assert.equal(await live.locator("#company").evaluate(el=>el.style.getPropertyValue("--motion-delay")),"120ms");
+  assert.equal(await live.locator("#company").evaluate(el=>el.style.getPropertyValue("--motion-intensity")),"0.8");
+  await live.setViewportSize({width:390,height:844});
+  assert.equal(await live.locator("#company h2").evaluate(el=>getComputedStyle(el).animationName),"motion-fade");
+  await live.emulateMedia({reducedMotion:"reduce"});
+  assert.equal(await live.locator("#company").evaluate(el=>getComputedStyle(el).animationName),"none");
+  await live.emulateMedia({reducedMotion:"no-preference"});
+  const menu = live.getByRole("button",{name:"Menu",exact:true});
+  await menu.click();
+  assert.equal(await menu.getAttribute("aria-expanded"),"true");
+  await live.locator("#store-navigation a[href='/services']").click();
+  assert.equal(new URL(live.url()).pathname,"/services");
+  assert.equal(await live.getByRole("button",{name:"Menu",exact:true}).getAttribute("aria-expanded"),"false");
+  await live.goto(base+"/");
+  console.log("Section animation settings persist; mobile menu opens, navigates and closes accessibly");
   const choose = async (target, index=0) => {
     await button("Media").click();
     await page.getByRole("button",{name:"Use for "+target,exact:true}).nth(index).click();
@@ -157,9 +371,39 @@ async function run() {
   await page.getByRole("button",{name:"Use for logo"}).nth(1).click();
   await save(true);
   await live.reload();
-  const logo = live.locator(".brand img");
+  const logo = live.locator(".brand img:not(.mobile-logo)");
   await logo.waitFor();
   assert.equal(await logo.evaluate(el=>el.height),85);
+  await choose("mobileLogo",0);
+  await save(true);
+  await live.reload();
+  await live.setViewportSize({width:390,height:844});
+  await live.locator(".brand .mobile-logo").waitFor();
+  assert.notEqual(await live.locator(".brand .mobile-logo").evaluate(el=>getComputedStyle(el).display),"none");
+  await live.setViewportSize({width:1440,height:900});
+  assert.equal(await live.locator(".brand .mobile-logo").evaluate(el=>getComputedStyle(el).display),"none");
+  await choose("heroLogo",0);
+  await save(true);
+  await choose("footerLogo",1);
+  await save(true);
+  await live.reload();
+  await live.locator(".Hero .hero-logo").waitFor();
+  await live.locator("#Footer img").waitFor();
+  await global.locator("summary").first().click();
+  await page.getByText("Search appearance by page").click();
+  await page.getByLabel("SEO page").selectOption("About");
+  await choose("seoImage",0);
+  await save(true);
+  const seoVersion = await mongoose.model("SiteVersion").findOne({published:true}).sort("-createdAt").lean();
+  assert(seoVersion.content.seoAboutImage,"published social image reference saved");
+  const seoMedia = await mongoose.model("SiteMedia").findOne({url:seoVersion.content.seoAboutImage});
+  const websiteToken = await page.evaluate(()=>localStorage.getItem("limelight_website_token"));
+  const deletion = await fetch(base+"/api/site/media/"+seoMedia.id,{method:"PUT",headers:{Authorization:"Bearer "+websiteToken,"Content-Type":"application/json"},body:JSON.stringify({archived:true})});
+  assert.equal(deletion.status,400,"a media asset referenced by published SEO metadata cannot be deleted");
+  await button("Media").click();
+  await page.getByRole("button",{name:"Use for seoImage"}).first().waitFor();
+  const protectedMedia = await page.getByRole("button",{name:"Delete"}).evaluateAll(buttons=>buttons.filter(button=>button.disabled).length);
+  assert(protectedMedia >= 1,"used media deletion controls remain disabled");
   const first = await logo.getAttribute("src");
   await choose("logo");
   await pick("Hero");
@@ -170,25 +414,38 @@ async function run() {
   await field(editor,"logoHeight").fill("76");
   await pick("Portfolio");
   await choose("section",1);
+  await choose("beforeImage",0);
+  await choose("extraImage",0);
   await save(true);
   await live.reload();
   await logo.waitFor();
   assert.notEqual(await logo.getAttribute("src"),first);
   assert.equal(await live.locator("#Clients img").evaluate(el=>el.height),76);
   await live.locator(".billboard img[alt='Banner artwork']").waitFor();
-  await live.locator("#Portfolio .tiles button").click();
+  const detailTab = await context.newPage();
+  await detailTab.goto(base+"/portfolio/portfolio-custom");
+  await detailTab.getByRole("slider").fill("70");
+  assert.equal(await detailTab.locator(".compare img").last().evaluate(el=>el.style.clipPath.includes("30%")),true);
+  await detailTab.close();
+  const galleryTrigger = live.locator("#Portfolio .gallery-card").first();
+  await galleryTrigger.focus();
+  await galleryTrigger.press("Enter");
+  assert.equal(await live.locator("#Portfolio [role=dialog]").getAttribute("aria-modal"),"true");
   await live.locator("#Portfolio [role=dialog] img").waitFor();
-  await live.getByText("Close ×",{exact:true}).click();
+  await live.getByRole("button",{name:"Close ×"}).waitFor();
+  await live.keyboard.press("Escape");
+  await live.locator("#Portfolio [role=dialog]").waitFor({state:"detached"});
+  assert.equal(await galleryTrigger.evaluate(el=>document.activeElement===el),true,"gallery restores focus to its opening card");
   await pick("Hero");
   await button("Remove image").click();
-  await global.locator("summary").click();
-  await button("Clear logo").click();
+  await global.locator("summary").first().click();
+  await button("Clear header logo").click();
   await button("Duplicate").click();
   await field(editor,"heading").fill("Second banner");
   await save(true);
   await live.reload();
   await live.locator(".Hero").waitFor();
-  assert.equal(await logo.count(),0);
+  assert.equal(await live.locator(".brand img.desktop-logo").count(),0);
   assert.equal(await live.locator(".billboard img").count(),0);
   await live.locator(".Hero button").click();
   await live.getByText("Second banner").waitFor();
@@ -219,6 +476,38 @@ async function run() {
   await live.locator(".Hero").waitFor();
   assert.equal(await live.locator(".Hero video").count(),0);
   console.log("Hero video upload, playback metadata, removal and republish OK");
+  await pick("Hero");
+  await button("Media").click();
+  await page.locator('input[type=file][multiple]').filter({visible:true}).setInputFiles({name:"responsive-check.jpg",mimeType:"image/jpeg",buffer:png});
+  await page.getByPlaceholder("Search media").fill("responsive-check.jpg");
+  await page.getByRole("button",{name:"Use for section",exact:true}).first().click();
+  await save(true);
+  await live.reload();
+  const responsiveImage = live.locator(".billboard img[src*='res.cloudinary.com']");
+  await responsiveImage.waitFor();
+  const responsiveSrcSet = await responsiveImage.getAttribute("srcset");
+  assert(responsiveSrcSet.includes("f_auto,q_auto,w_480,c_limit") && responsiveSrcSet.includes("w_960") && responsiveSrcSet.includes("w_1440"));
+  assert(await responsiveImage.getAttribute("sizes"));
+  console.log("Mock Cloudinary responsive variants, format/quality transforms and sizes OK");
+  const countBefore=await mongoose.model("WebsiteEnquiry").countDocuments();
+  await button("History").click();
+  await page.getByRole("button",{name:"Restore in editor",exact:true}).nth(1).click();
+  await save(false);
+  await live.reload();
+  await live.locator(".billboard img[src*='res.cloudinary.com']").waitFor();
+  assert.equal(await mongoose.model("WebsiteEnquiry").countDocuments(),countBefore);
+  console.log("History restore to draft preserves publication and enquiries OK");
+  await button("History").click();
+  await page.getByRole("button",{name:"Restore in editor",exact:true}).first().click();
+  page.once("dialog",dialog=>dialog.accept());
+  await button("Unpublish").click();
+  await page.locator("strong[role=status]").getByText("Unpublished",{exact:true}).or(page.locator("strong[role=status]").filter({hasText:/^Unpublished$/})).first().waitFor();
+  await live.reload();
+  await live.getByText("Website temporarily unavailable").waitFor();
+  await save(true);
+  await live.reload();
+  await live.locator(".Hero").waitFor();
+  console.log("Withdraw and republish OK");
   assert.deepEqual(errors,[]);
 }
 run().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{

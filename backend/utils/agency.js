@@ -30,8 +30,21 @@ exports.photo = async (file, folder, privateFile = false) => {
       .end(file.buffer),
   );
 };
-exports.privateUrl = (id) => cloud.url(id, { type: "authenticated", secure: true, sign_url: true });
+exports.privatePdf = async file => {
+  check(process.env.CLOUDINARY_CLOUD_NAME,"Storage unavailable");
+  return new Promise((resolve,reject)=>cloud.uploader.upload_stream({
+    folder:"limelight/enquiries",type:"authenticated",resource_type:"raw",public_id:require("node:crypto").randomUUID()+".pdf"
+  },(err,result)=>err?reject(err):resolve(result)).end(file.buffer));
+};
+exports.privateUrl = (id,kind) => cloud.url(id, { resource_type:kind==="pdf"?"raw":"image", type:"authenticated", secure:true, sign_url:true });
 exports.publicAsset = async (file, folder) => {
+  if(folder==="Models"){
+    check(process.env.CLOUDINARY_CLOUD_NAME,"Storage is unavailable");
+    const result=await new Promise((resolve,reject)=>cloud.uploader.upload_stream({
+      resource_type:"raw",folder:"limelight/website/Models",public_id:require("node:crypto").randomUUID()+".glb"
+    },(err,value)=>err?reject(err):resolve(value)).end(file.buffer));
+    return {...result,kind:"model"};
+  }
   if (!["Videos", "Documents"].includes(folder)) return photoAsset(file);
   const video = folder === "Videos";
   check(

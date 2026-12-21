@@ -1,0 +1,102 @@
+/* Pearl / titanium visual system. Scope is limited to the public storefront. */
+.store[data-theme="pearl-titanium"]{--wine:#15171A;--cream:#F7F7F5;--deep:#15171A;--ink:#737B85;--gold:#A8AFB8;--paper:#FFFFFF;--surface:#F0F1F3;--rim:1px solid #DDE1E5;color:#17191C;background:#F7F7F5!important;color-scheme:light}
+.store[data-theme="pearl-titanium"] :is(nav,.mega,.mobile-menu){background:rgba(255,255,255,.96);border:1px solid #DDE1E5;color:#17191C;box-shadow:0 12px 36px #15171a0d;backdrop-filter:blur(12px)}
+.store[data-theme="pearl-titanium"] nav a,.store[data-theme="pearl-titanium"] .mega a{color:#17191C}
+.store[data-theme="pearl-titanium"] nav a[aria-current="page"],.store[data-theme="pearl-titanium"] nav a:hover,.store[data-theme="pearl-titanium"] .mega a:hover{color:#737B85}
+.store[data-theme="pearl-titanium"] .section-grid>section{background-color:#F7F7F5;color:#17191C;border-color:#DDE1E5}
+.store[data-theme="pearl-titanium"] :is(.About,.Quotation,.Contact,.Services,.Portfolio,.Materials,.FAQ,.Process,.Timeline,.Workshop,.Tour,.Coverage,.Video){background-color:#F7F7F5;color:#17191C}
+.store[data-theme="pearl-titanium"] :is(.tiles a,.footer-links a,.section-grid a:not(.button)){color:#343940}
+.store[data-theme="pearl-titanium"] :is(.tiles>div,.tiles a,.material-picker article,.quote fieldset,.quote dl,.Workshop article,.FAQ details){background-color:#FFFFFF;border-color:#DDE1E5;color:#17191C;box-shadow:0 8px 28px #15171a08}
+.store[data-theme="pearl-titanium"] :is(button,.button,.detail-quote,.portfolio-invite a){background:#15171A;color:#FFFFFF;border-color:#15171A}
+.store[data-theme="pearl-titanium"] :is(button:hover,.button:hover,.detail-quote:hover){background:#343940;color:#FFFFFF}
+.store[data-theme="pearl-titanium"] :is(input,select,textarea){background:#FFFFFF;color:#17191C;border-color:#DDE1E5;color-scheme:light}
+.store[data-theme="pearl-titanium"] .Hero{background:radial-gradient(ellipse at 78% 46%,#e8eaed 0,transparent 40%),linear-gradient(115deg,#F7F7F5 40%,#F0F1F3)}
+.store[data-theme="pearl-titanium"] .stage .billboard{box-shadow:0 24px 60px #15171a20;border-color:#A8AFB8}
+.store[data-theme="pearl-titanium"] .billboard b{text-shadow:0 1px 1px #0004}
+.store[data-theme="pearl-titanium"] .benefits{background:#FFFFFF;color:#626872;border-block:1px solid #DDE1E5}
+.store[data-theme="pearl-titanium"] .swatch{box-shadow:inset 0 0 34px #15171a18,0 14px 32px #15171a12}
+.store[data-theme="pearl-titanium"] :focus-visible{outline:2px solid #737B85;outline-offset:4px}
+.store[data-theme="pearl-titanium"] .Footer{background:#15171A;color:#F7F7F5}
+.store[data-theme="pearl-titanium"] .Footer a{color:#FFFFFF}
+@media(prefers-reduced-motion:reduce){.store[data-theme="pearl-titanium"] *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.store[data-theme="warm-champagne"]{--wine:#5B4A35;--cream:#FAF8F3;--deep:#24211D;--ink:#746B5F;--gold:#B9A47A;--paper:#FFFFFF;color:#24211D;background:#FAF8F3!important}
+.store[data-theme="warm-champagne"] :is(nav,.mega,.mobile-menu,.section-grid>section,.About,.Quotation,.Contact,.Services,.Portfolio,.Materials,.FAQ,.Process,.Timeline,.Workshop,.Tour,.Coverage,.Video){background-color:#FAF8F3;color:#24211D}
+.store[data-theme="warm-champagne"] :is(button,.button,.detail-quote){background:#24211D;color:#FAF8F3}
+.store[data-theme="navy-copper"]{--wine:#C77A49;--cream:#101820;--deep:#101820;--ink:#DDE4EA;--gold:#C77A49;--paper:#17232D;color:#F4F6F7;background:#101820!important;color-scheme:dark}
+.store[data-theme="navy-copper"] :is(nav,.mega,.mobile-menu,.section-grid>section,.About,.Quotation,.Contact,.Services,.Portfolio,.Materials,.FAQ,.Process,.Timeline,.Workshop,.Tour,.Coverage,.Video){background-color:#101820;color:#F4F6F7;border-color:#34424D}
+.store[data-theme="navy-copper"] :is(button,.button,.detail-quote){background:#C77A49;color:#101820}
+.store[data-theme="maroon-cream"]{--wine:#870F21;--cream:#FBF3EC;--deep:#430D17;--ink:#200E19;--gold:#C7A477;--paper:#FFFFFF;color:#200E19;background:#FBF3EC!important}
+.store[data-theme="maroon-cream"] :is(nav,.mega,.mobile-menu,.section-grid>section,.About,.Quotation,.Contact,.Services,.Portfolio,.Materials,.FAQ,.Process,.Timeline,.Workshop,.Tour,.Coverage,.Video){background-color:#FBF3EC;color:#200E19}
+.store[data-theme="maroon-cream"] :is(button,.button,.detail-quote){background:#870F21;color:#FBF3EC}
+.store[data-theme="custom"]{--wine:var(--custom-accent,#15171A);--cream:var(--custom-background,#F7F7F5);--deep:var(--custom-deep,#15171A);--ink:var(--custom-ink,#737B85);--gold:var(--custom-gold,#A8AFB8);background:var(--custom-background,#F7F7F5)!important;color:var(--custom-deep,#15171A)}
+.store[data-theme="custom"] :is(nav,.section-grid>section,.About,.Quotation,.Contact,.Services,.Portfolio,.Materials,.FAQ,.Workshop,.Video){background-color:var(--custom-background,#F7F7F5);color:var(--custom-deep,#15171A)}
+.theme-studio{border:1px solid #DDE1E5;padding:16px;margin:16px 0;background:white}.theme-studio legend{font-weight:700;padding:0 8px}.theme-studio .theme-live{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid;padding:16px;margin:10px 0}.theme-studio .theme-live span{opacity:.72}.theme-studio small{display:block;color:#626872}
+/* Refined V6 light palette overrides all public presets; only explicit night previews stay dark. */
+.store{--theme-pearl:#FAFAF8;--theme-white:#FFFFFF;--theme-platinum:#F0F2F4;--theme-titanium:#C4C9CF;--theme-champagne:#E5DAC9;--theme-slate:#465363;--theme-steel:#59758F}
+.store[data-theme]{background:#FAFAF8!important;color:#465363;color-scheme:light}
+.store[data-theme] :is(nav,.mega,.mobile-menu){background:#FFFFFF;color:#465363;border-color:#DDE1E5;box-shadow:0 10px 30px #46536312;backdrop-filter:none}
+.store[data-theme] nav a,.store[data-theme] .mega a{color:#465363}
+.store[data-theme] .section-grid>section{background-color:#FAFAF8;color:#465363}
+.store[data-theme] :is(.About,.Quotation,.Contact,.Services,.Portfolio,.Materials,.FAQ,.Process,.Timeline,.Workshop,.Tour,.Coverage,.Video,.Simulator){background-color:#FAFAF8;color:#465363}
+.store[data-theme] :is(.Services,.Materials,.Process,.Timeline,.Workshop){background-color:#F0F2F4;color:#465363}
+.store[data-theme] :is(.tiles>div,.tiles a,.material-picker article,.quote fieldset,.quote dl,.Workshop article,.FAQ details){background:#FFFFFF;color:#465363;border-color:#DDE1E5;box-shadow:0 10px 30px #4653630d}
+.store[data-theme] :is(button,.button,.detail-quote,.portfolio-invite a,.nav-quote,.Hero a,.quote button[type=submit]){background:#59758F;color:#FFFFFF;border-color:#59758F}
+.store[data-theme] :is(button:hover,.button:hover,.detail-quote:hover){background:#465363;color:#FFFFFF;box-shadow:0 8px 22px #46536324}
+.store[data-theme] :is(input,select,textarea){background:#FFFFFF;color:#465363;border-color:#C4C9CF;color-scheme:light}
+.store[data-theme] .Hero{background:radial-gradient(ellipse at 76% 44%,#E5DAC955 0,transparent 36%),linear-gradient(115deg,#FAFAF8 38%,#F0F2F4)}
+.store[data-theme] .benefits{background:#FFFFFF;color:#465363;border-block:1px solid #DDE1E5}
+.store[data-theme] .stage .billboard{box-shadow:0 20px 52px #46536320;border-color:#C4C9CF}
+.store[data-theme] .Footer{background:#F0F2F4;color:#465363;border-top:1px solid #DDE1E5}
+.store[data-theme] .Footer a,.store[data-theme] .footer-quote{color:#465363!important}
+.store[data-theme] .footer-quote{background:#E5DAC9}
+.store[data-theme] .swatch{box-shadow:inset 0 0 28px #46536312,0 12px 30px #46536312}
+.store[data-theme] :focus-visible{outline:2px solid #59758F;outline-offset:4px}
+.store[data-theme="custom"]{--wine:var(--custom-accent,#59758F);--cream:var(--custom-background,#FAFAF8);--deep:var(--custom-deep,#465363);--ink:var(--custom-ink,#626872);--gold:var(--custom-gold,#C4C9CF)}
+.store[data-theme="custom"] :is(nav,.section-grid>section,.Footer,.Services,.Materials,.Workshop){background-color:#FAFAF8;color:#465363}
+/* Shared premium interaction treatment for public controls and links. */
+.store :is(button,.button,.nav-quote,.hero-actions a,.footer-quote,.detail-quote,.portfolio-invite a){position:relative;isolation:isolate;overflow:hidden;transform:translateZ(0);transition:transform var(--button-duration,220ms) cubic-bezier(.2,.75,.25,1),box-shadow var(--button-duration,220ms),background-color var(--button-duration,220ms),color var(--button-duration,220ms);}
+.store :is(button,.button,.nav-quote,.hero-actions a,.footer-quote,.detail-quote,.portfolio-invite a):hover:not(:disabled){transform:translateY(calc(var(--button-elevation,4px)*-1)) scale(calc(1 + .012*var(--button-intensity,1)));box-shadow:0 var(--button-shadow,18px) calc(var(--button-shadow,18px)*1.5) #46536325}
+.store :is(button,.button,.nav-quote,.hero-actions a,.footer-quote,.detail-quote,.portfolio-invite a):active:not(:disabled){transform:translateY(1px) scale(.985);transition-duration:90ms}
+.store :is(button,.button,.nav-quote,.hero-actions a,.footer-quote,.detail-quote,.portfolio-invite a)::after{content:"";position:absolute;inset:-1px auto -1px -55%;width:38%;pointer-events:none;background:linear-gradient(105deg,transparent,#ffffff88,transparent);transform:skewX(-18deg);opacity:0}
+.store :is(button,.button,.nav-quote,.hero-actions a,.footer-quote,.detail-quote,.portfolio-invite a):hover::after{opacity:1;animation:button-sheen 700ms ease-out}
+@keyframes button-sheen{to{left:130%}}
+.store nav a:not(.nav-quote){position:relative;transition:color 180ms ease,transform 180ms ease}
+.store nav a:not(.nav-quote)::after{content:"";position:absolute;left:0;right:100%;bottom:-5px;height:1px;background:#59758F;transition:right 200ms ease}
+.store nav a:not(.nav-quote):hover{transform:translateY(-1px)}.store nav a:not(.nav-quote):hover::after,.store nav a[aria-current="page"]::after{right:0}
+.store button:disabled{opacity:.52;cursor:not-allowed;transform:none;box-shadow:none}
+@media(hover:none){.store :is(button,.button,.nav-quote,.hero-actions a,.footer-quote,.detail-quote,.portfolio-invite a):active:not(:disabled){transform:scale(.97);box-shadow:0 4px 12px #46536322}}
+@media(prefers-reduced-motion:reduce){.store :is(button,.button,.nav-quote,.hero-actions a,.footer-quote,.detail-quote,.portfolio-invite a),.store nav a{transition:none!important}.store :is(button,.button,.nav-quote,.hero-actions a,.footer-quote,.detail-quote,.portfolio-invite a)::after{display:none}}
+.store[data-bmotion="none"] :is(button,.button,.nav-quote,.hero-actions a,.footer-quote,.detail-quote,.portfolio-invite a){transition:none}
+.store[data-bmotion="press"] :is(button,.button,.nav-quote,.hero-actions a,.footer-quote,.detail-quote,.portfolio-invite a):hover{transform:none}
+.store[data-shine="false"] :is(button,.button,.nav-quote,.hero-actions a,.footer-quote,.detail-quote,.portfolio-invite a)::after{display:none}
+@media(hover:none){.store[data-bmobile="none"] :is(button,.button,.nav-quote,.hero-actions a,.footer-quote,.detail-quote,.portfolio-invite a):active{transform:none}}
+/* Accessible segmented billboard time-of-day control. */
+.store .Hero .sky-switch{display:flex;gap:5px;align-items:center;padding:5px;border:1px solid #C4C9CF;border-radius:999px;background:#FFFFFFed;box-shadow:0 8px 24px #46536320;backdrop-filter:blur(8px)}
+.store .Hero .sky-switch button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:8px 13px;margin:0;border:1px solid transparent;border-radius:999px;background:linear-gradient(135deg,#FFFFFF,#F0F2F4);color:#465363;font:600 13px/1.1 inherit;transition:all 240ms cubic-bezier(.2,.75,.25,1)}
+.store .Hero .sky-switch button[aria-pressed=true]{color:#FFFFFF;box-shadow:0 5px 14px #46536328;transform:translateY(-1px)}
+.store .Hero .sky-switch .time-morning[aria-pressed=true]{background:linear-gradient(135deg,#E5DAC9,#B87948)}
+.store .Hero .sky-switch .time-day[aria-pressed=true]{background:linear-gradient(135deg,#A9C6DE,#527EA6)}
+.store .Hero .sky-switch .time-night[aria-pressed=true]{background:linear-gradient(135deg,#B8B2D0,#62568F)}
+.store .Hero .sky-switch button:hover{transform:translateY(-2px);box-shadow:0 8px 18px #46536324}
+.store .Hero .sky-switch button:active{transform:translateY(1px) scale(.97)}
+.store .Hero .sky-switch [aria-pressed=true] svg{animation:weather-icon-in 420ms cubic-bezier(.2,.75,.25,1)}
+.store .Hero .sky-switch .time-morning[aria-pressed=true] svg{filter:drop-shadow(0 0 4px #fff6d7);animation:sunrise-in 900ms ease-out}
+.store .Hero .sky-switch .time-day[aria-pressed=true] svg{animation:day-turn 8s linear infinite}
+.store .Hero .sky-switch .time-night[aria-pressed=true] svg{filter:drop-shadow(0 0 4px #ffffff7a)}
+@keyframes weather-icon-in{from{opacity:.45;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
+@keyframes sunrise-in{0%{transform:translateY(4px);opacity:.45}55%{transform:translateY(-2px);opacity:1}100%{transform:translateY(0)}}
+@keyframes day-turn{to{transform:rotate(360deg)}}
+.store .Hero .city{transition:filter 1.8s ease,background-color 1.8s ease}
+.store .Hero .city .camera{transition:filter 1.8s ease,background-color 1.8s ease}
+.store .Hero .city .haze{transition:opacity 1.8s ease,filter 1.8s ease}
+.store .Hero .city[data-environment=sunset]{filter:brightness(1.03) saturate(.92)}
+.store .Hero .city[data-environment=day]{filter:brightness(1.12) saturate(.88)}
+.store .Hero .city[data-environment=night]{filter:brightness(.66) saturate(.82) hue-rotate(-7deg)}
+.store .Hero .city[data-environment=night] .camera{filter:contrast(1.05)}
+.store .Hero .city[data-environment=night] .art{filter:brightness(1.65) saturate(1.1);transition:filter 1.8s ease}
+.store .Hero .city[data-environment=day] .art{filter:brightness(1.08);transition:filter 1.8s ease}
+.store .Hero .city[data-environment=sunset] .art{filter:brightness(1.25) sepia(.08);transition:filter 1.8s ease}
+.store .Hero .city[data-environment=night] .haze{opacity:.35}
+.store .Hero .city[data-environment=day] .haze{opacity:.75}
+@media(prefers-reduced-motion:reduce){.store .Hero .city,.store .Hero .city .camera,.store .Hero .city .haze,.store .Hero .city .art{transition:none!important}.store .Hero .sky-switch svg{animation:none!important}}
+@media(max-width:600px){.store .Hero .sky-switch button{min-height:40px;padding:8px 10px}.store .Hero .sky-switch button span{font-size:12px}}

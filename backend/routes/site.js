@@ -14,27 +14,35 @@ const ref = m.Schema.Types.ObjectId;
 const Page = model("SiteVersion", {
   parent: { type: String, unique: true, sparse: true },
   published: Boolean,
+  withdrawn: Boolean,
   content: m.Schema.Types.Mixed,
   author: String,
 });
+const Release = model("PortfolioRelease",{project:{type:ref,unique:true},approvedBy:ref,heading:String,text:String});
 const Media = model("SiteMedia", {
   kind: String,
   name: String,
   alt: String,
+  caption:String,
   folder: String,
   url: String,
   publicId: String,
   archived: Boolean,
 });
 const fields =
-  "customer company mobile email service state city location outlet width height quantity description expected".split(
+  "customer company mobile email service state city location outlet material width height quantity description expected budget".split(
     " ",
   );
+const {pages:seoPages,visibleSite}=require("../utils/publicSite");
+const design = require("../utils/design.json");
+const additionalMedia = [...Array.from({length:8},(_,i)=>"sample"+i),"model","mobileImage","beforeImage","extraImage","extraImage2","extraVideo"];
+const seoFields = ["Title", "Description", "OgTitle", "OgDescription", "Canonical", "Image", "NoIndex", "Published"];
 const Lead = model("WebsiteEnquiry", {
   submissionId: { type: String, unique: true, sparse: true, select: false },
   ...Object.fromEntries(fields.map((f) => [f, String])),
   area: String,
   image: String,
+  attachmentKind:String,
   estimates: [m.Schema.Types.Mixed],
   status: { type: String, default: "New" },
   notes: String,
@@ -56,7 +64,7 @@ router.get(
   "/",
   run(async (req, res) => {
     const page = await Page.findOne({ published: true }).sort("-createdAt -_id");
-    res.json(page ? { ...page.content, sections: page.content.sections.filter((s) => !s.disabled) } : null);
+    res.set("Cache-Control","no-store").json(visibleSite(page));
   }),
 );
 router.post(
@@ -77,6 +85,7 @@ router.post(
         (!input.email || /^\S+@\S+\.\S+$/.test(input.email)),
       "Check contact details",
     );
+    check(!input.budget || /^\d{1,12}(\.\d{1,2})?$/.test(input.budget), "Enter a valid budget in rupees");
     check(!input.quantity || /^[1-9]\d{0,6}$/.test(input.quantity), "Invalid quantity");
     if (input.width || input.height) {
       const { area } = await import("../utils/area.mjs");
@@ -91,7 +100,13 @@ router.post(
       input.submissionId = req.body.submissionId;
       if (await Lead.exists({ submissionId: input.submissionId })) return res.sendStatus(201);
     }
-    if (req.file) input.image = (await photo(req.file, "enquiries", true)).public_id;
+    if (req.file){
+      input.attachmentKind=req.file.mimetype==="application/pdf"?"pdf":"image";
+      if(input.attachmentKind==="pdf")check(req.file.buffer.subarray(0,5).toString()==="%PDF-","Select a PDF");
+      const asset=req.app.locals.privateAttachment ? await req.app.locals.privateAttachment(req.file) :
+        input.attachmentKind==="pdf" ? await require("../utils/agency").privatePdf(req.file) : await photo(req.file,"enquiries",true);
+      input.image=asset.public_id;
+    }
     try {
       await Lead.create(input);
     } catch (error) {
@@ -112,6 +127,20 @@ router.post(
   }),
 );
 router.use(require("../middleware/authMiddleware").protect);
+router.post("/releases/:id",run(async(req,res)=>{
+  if (!isERP(req))return res.sendStatus(403);
+  const {heading,text,approved}=req.body;
+  check(approved===true && typeof heading==="string" && heading.trim() && heading.length<=160 &&
+    typeof text==="string" && text.trim() && text.length<=2000,"Approve a title and description");
+  check(m.isObjectIdOrHexString(req.params.id) && await Project.exists({_id:req.params.id}),"Unknown project");
+  const release=await Release.findOneAndUpdate({project:req.params.id},
+    {$set:{heading:heading.trim(),text:text.trim(),approvedBy:req.user._id}},{upsert:true,new:true});
+  await audit(req,"APPROVE","portfolio",release.id);
+  res.sendStatus(201);
+}));
+router.get("/releases",allow("content"),run(async(req,res)=>{
+  res.json(await Release.find().sort("-updatedAt").select("heading text -_id").lean());
+}));
 router.get(
   "/enquiries",
   allow("enquiries"),
@@ -120,7 +149,7 @@ router.get(
       .sort("-createdAt")
       .select(isERP(req) ? "" : "-estimates -notes -assigned -project -order -client -followUp -recceDate")
       .lean();
-    res.json(rows.map((r) => ({ ...r, image: r.image && privateUrl(r.image) })));
+    res.json(rows.map((r) => ({ ...r, image: r.image && privateUrl(r.image,r.attachmentKind) })));
   }),
 );
 router.put(
@@ -298,6 +327,15 @@ router.post(
     res.json({ project });
   }),
 );
+router.get("/overview", allow("content"), run(async (req,res) => {
+  const live = await Page.findOne({published:true}).sort("-createdAt -_id").lean();
+  const enquiries = req.user.role==="super_admin" || req.user.websitePermissions.includes("enquiries")
+    ? await Lead.find().sort("-createdAt").limit(4).select("service status createdAt").lean() : undefined;
+  const media = await Media.aggregate([
+    {$match:{archived:{$ne:true}}},{$group:{_id:"$kind",count:{$sum:1}}}
+  ]);
+  res.json({live,enquiries,media});
+}));
 router.get(
   "/versions",
   allow("content"),
@@ -315,7 +353,8 @@ router.post(
   "/versions",
   allow("content"),
   run(async (req, res) => {
-    const { content, published, baseVersion } = req.body;
+    const { content, published, baseVersion, withdrawn=false } = req.body;
+    check(typeof withdrawn==="boolean" && (!withdrawn || published===true),"Invalid publication state");
     const head = await Page.findOne().sort("-_id").select("_id");
     const parent = head?.id || "initial";
     if ((baseVersion ?? "initial") !== parent)
@@ -336,6 +375,25 @@ router.post(
       typeof content.navigation === "string" && typeof content.name === "string",
       "Missing brand or navigation",
     );
+    if (content.seoSiteUrl)
+      check(/^https:\/\/[a-z0-9.-]+(?::\d+)?\/?$/i.test(content.seoSiteUrl), "SEO site URL must be an HTTPS origin");
+    check(["pearl-titanium","warm-champagne","navy-copper","maroon-cream","obsidian-lime","custom",undefined].includes(content.theme), "Invalid theme preset");
+    check(["none","lift","lift-shine","press",undefined].includes(content.buttonAnimation), "Invalid button animation");
+    check(["press","none",undefined].includes(content.buttonMobileMotion), "Invalid mobile button motion");
+    for(const [key,min,max] of [["buttonAnimationDuration",100,700],["buttonAnimationIntensity",0,1.5],["buttonElevation",0,12],["buttonShadow",0,40]])if(content[key]!=null)check(Number.isFinite(Number(content[key]))&&Number(content[key])>=min&&Number(content[key])<=max,"Invalid button animation setting");
+    for(const key of ["buttonShine","buttonRipple","buttonMagnetic","buttonArrow"])if(content[key]!=null)check(typeof content[key]==="boolean","Invalid button setting");
+    for(const key of ["background","color","deep","ink","gold"])if(content[key])check(/^#[a-fA-F0-9]{6}$/.test(content[key]),"Choose a six-digit theme colour");
+    for(const key of ["deep","ink","gold"])if(content[key])check(/^#[a-fA-F0-9]{6}$/.test(content[key]),"Choose a six-digit colour");
+    if (content.phone) check(/^\+?[\d ()-]{7,22}$/.test(content.phone), "Enter a valid public phone number");
+    check(["none", "rise", "fade", "slide", "scale", "reveal", "parallax", "staggered", "light-3d"].includes(content.effect || "rise"), "Invalid site animation preset");
+    check(["split", "compact"].includes(content.headerLayout || "split"), "Invalid header layout");
+    check(["left", "center", "right"].includes(content.headerLogoPosition || "left"), "Invalid logo position");
+    if (content.animationsEnabled != null) check(typeof content.animationsEnabled === "boolean", "Invalid animation setting");
+    check(["none", "fade", "rise"].includes(content.pageTransition || "fade"), "Invalid page transition");
+    check(["none", "fade", "float", "rotate", "pulse"].includes(content.logoAnimation || "none"), "Invalid logo animation");
+    check(["global", "none", "fade", "float", "pulse"].includes(content.mobileLogoAnimation || "global"), "Invalid mobile logo animation");
+    for (const key of ["logoAlign", "mobileLogoAlign", "heroLogoAlign", "footerLogoAlign"])
+      check(["left", "center", "right"].includes(content[key] || "left"), "Invalid logo alignment");
     for (const section of content.sections)
       check(
         typeof section?.kind === "string" &&
@@ -343,12 +401,66 @@ router.post(
           typeof section.heading === "string",
         "Invalid section text",
       );
+    const slugs = new Set();
+    for (const section of content.sections.filter((row) => ["Product", "Portfolio"].includes(row.kind))) {
+      if (!section.slug) continue;
+      check(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(section.slug) && section.slug.length <= 100, "Use a lowercase URL slug with letters, numbers and hyphens");
+      const key = section.kind + ":" + section.slug;
+      check(!slugs.has(key), "Each service or project needs a unique URL slug");
+      slugs.add(key);
+    }
     for (const obj of [content, ...content.sections]) {
-      if (obj.logoHeight != null && obj.logoHeight !== "")
-        check(Number(obj.logoHeight) >= 12 && Number(obj.logoHeight) <= 180, "Use a logo height from 12 to 180 pixels");
-      for (const key of ["duration", "speed"])
+      for (const key of ["boardText","materials","applications","process","features","overview","questions","challenge","solution","recce","fabrication","installation","completedWork","cities","capabilities","regionMap","artworkLabel","formatName","credit","stageRows","historyText","expertise"])
+        if (obj[key]!=null) check(typeof obj[key]==="string" && obj[key].length<=16000,"Invalid "+key);
+      for (const key of ["screenVideo","hideFloating","useBudget","staticHeader"])
+        if(obj[key]!=null) check(typeof obj[key]==="boolean","Invalid "+key);
+      for (const [key,min,max] of [["rotation",-65,65],["scale",0.4,1.6],["position",-50,50]])
+        if(obj[key]!=null && obj[key]!=="") check(["string","number"].includes(typeof obj[key]) && Number(obj[key])>=min && Number(obj[key])<=max,"Set "+key+" between "+min+" and "+max);
+      if(obj.screenVideo && obj.backdrop) check(false,"Use video on the board or as the backdrop, not both");
+      for (const [key, rule] of Object.entries(design))
+        if (obj[key] != null) check(rule.values.includes(obj[key]), "Invalid "+rule.label);
+      for (const key of ["desktopStill","mobileStill","backdrop","hideShowcase","guided","featured","marquee"])
+        if (obj[key]!=null) check(typeof obj[key]==="boolean", "Invalid "+key);
+      for (const [key,min,max] of [["heroHeight",40,120],["overlay",0,85]])
+        if (obj[key]!=null && obj[key]!=="") check(/^\d+$/.test(String(obj[key])) && +obj[key]>=min && +obj[key]<=max, "Invalid "+key);
+      if (obj.contactEmail) check(/^[^\s@?]+@[^\s@?]+\.[^\s@?]+$/.test(obj.contactEmail),"Invalid contact email");
+      for (const key of ["step1","step2","step3","step4","step5","footerLinks","metaTitle","metaDescription"])
+        if (obj[key]!=null) check(typeof obj[key]==="string" && obj[key].length<=(key==="footerLinks"?4000:300),"Invalid "+key);
+      for (const line of (obj.footerLinks || "").split("\n").filter(Boolean))
+        check(/^.+ (https:\/\/|\/(?![\/\\])|#)/.test(line.trim()), "Use one label and safe link per footer line");
+      for (const key of ["logoHeight", "mobileLogoHeight", "heroLogoHeight", "footerLogoHeight"])
+        if (obj[key] != null && obj[key] !== "") check(Number(obj[key]) >= 12 && Number(obj[key]) <= 180, "Use a logo height from 12 to 180 pixels");
+      for (const key of ["logoWidth", "mobileLogoWidth", "heroLogoWidth", "footerLogoWidth"])
+        if (obj[key] != null && obj[key] !== "") check(Number(obj[key]) >= 24 && Number(obj[key]) <= 600, "Use a logo width from 24 to 600 pixels");
+      for (const key of ["logoGap", "mobileLogoGap", "heroLogoGap", "footerLogoGap"])
+        if (obj[key] != null && obj[key] !== "") check(Number(obj[key]) >= 0 && Number(obj[key]) <= 100, "Use logo spacing from 0 to 100 pixels");
+      for (const key of ["duration", "speed", "animationDuration", "logoAnimationDuration", "pageTransitionDuration"])
         if (obj[key] != null && obj[key] !== "")
           check(Number(obj[key]) > 0 && Number(obj[key]) <= 60000, "Use a duration between 1 and 60000 milliseconds");
+      for (const key of ["animationDelay", "logoAnimationDelay"])
+        if (obj[key] != null && obj[key] !== "") check(Number(obj[key]) >= 0 && Number(obj[key]) <= 60000, "Use an animation delay between 0 and 60000 milliseconds");
+      for (const key of ["animationIntensity", "logoAnimationIntensity"])
+        if (obj[key] != null && obj[key] !== "") check(Number(obj[key]) >= 0 && Number(obj[key]) <= 1.5, "Use animation intensity from 0 to 1.5");
+    }
+    for (const section of content.sections) {
+      if (section.animation) check(["global", "none", "fade", "slide", "scale", "reveal", "parallax", "staggered", "light-3d"].includes(section.animation), "Invalid section animation preset");
+      if (section.mobileAnimation) check(["global", "none", "fade", "slide", "scale"].includes(section.mobileAnimation), "Invalid mobile animation preset");
+      if (section.hoverEffect) check(["none", "lift", "glow"].includes(section.hoverEffect), "Invalid hover effect");
+      for (const key of ["textAnimation", "imageAnimation"])
+        if (section[key]) check(["none", "fade", "rise", "reveal", "scale"].includes(section[key]), "Invalid content animation");
+      for (const key of ["mobileTextAnimation", "mobileImageAnimation"])
+        if (section[key]) check(["none", "fade", "rise", "scale"].includes(section[key]), "Invalid mobile content animation");
+      for (const key of ["hideDesktop", "hideMobile"]) if (section[key] != null) check(typeof section[key] === "boolean", "Invalid responsive visibility setting");
+    }
+    for (const page of Object.keys(seoPages)) {
+      for (const field of seoFields) {
+        const key = `${field === "Published" ? "page" : "seo"}${page[0].toUpperCase()}${page.slice(1)}${field}`;
+        const value = content[key];
+        if (["NoIndex", "Published"].includes(field)) check(value == null || typeof value === "boolean", "Invalid page publishing or indexing setting");
+        else if (value != null) check(typeof value === "string" && value.length <= (field.includes("Description") ? 300 : 500), "Invalid page SEO value");
+        if (field === "Canonical" && value) check(/^https:\/\//i.test(value), "Canonical URL must use HTTPS");
+        if (field === "Image" && value) check(await Media.exists({ url: value, archived: { $ne: true }, kind: "image" }), "Choose a social image from the media library");
+      }
     }
     const names = new Set();
     for (const product of content.sections.filter((s) => s.kind === "Product")) {
@@ -365,25 +477,27 @@ router.post(
         if (key === "sections" && obj === content) continue;
         if (
           key.startsWith("navigation") ||
-          ["whatsapp", "name", "text", "heading", "kind", "href"].includes(key)
+          ["whatsapp", "name", "text", "heading", "kind","place","benefits","objective","execution","completed","results","approvedClient","address","coordinates","format","dimensions","illumination","contactEmail","hours","footerLinks","metaTitle","metaDescription","href", "secondaryButton", "secondaryHref"].includes(key)
         )
           check(typeof value === "string", "Invalid text");
         check(
           ["string", "boolean", "number"].includes(typeof value) && String(value).length <= 16000,
           "Invalid content",
         );
-        if (["image", "logo", "favicon", "video", "document"].includes(key) && value)
+        if ([...additionalMedia, "image", "logo", "loginLogo", "mobileLogo", "heroLogo", "footerLogo", "favicon", "video", "document"].includes(key) && value)
           check(
             (/^https:\/\/res\.cloudinary\.com\//.test(value) ||
               (req.app.locals.previewAsset && /^\/preview-assets\//.test(value))) &&
               (await Media.exists({
                 url: value,
                 archived: { $ne: true },
-                kind: ["video", "document"].includes(key) ? key : "image",
+                kind: key==="model"?"model":key==="extraVideo" ? "video" : ["video", "document"].includes(key) ? key : "image",
               })),
             "Choose library media",
           );
-        if (["href", "maps", "social"].includes(key) && value)
+        if (/^seo[A-Z].*Image$/.test(key) && value)
+          check(await Media.exists({ url: value, archived: { $ne: true }, kind: "image" }), "Choose library media");
+        if (["regionMap","privacy","terms","href", "secondaryHref", "maps", "social"].includes(key) && value)
           check(
             typeof value === "string" && /^(https:\/\/|\/(?![\/\\])|#)/.test(value),
             "Use HTTPS or local links",
@@ -397,13 +511,13 @@ router.post(
     );
     let page;
     try {
-      page = await Page.create({ parent, content, published, author: req.user.name });
+      page = await Page.create({ parent, content, published, withdrawn, author: req.user.name });
     } catch (e) {
       if (e.code === 11000)
         return res.status(409).json({ message: "Concurrent save. Compare the latest version in History." });
       throw e;
     }
-    await audit(req, page.published ? "PUBLISH" : "DRAFT", "website", page.id);
+    await audit(req, page.withdrawn?"UNPUBLISH":page.published ? "PUBLISH" : "DRAFT", "website", page.id);
     res.status(201).json(page);
   }),
 );
@@ -417,6 +531,10 @@ router.post(
   allow("media"),
   upload,
   run(async (req, res) => {
+    if(req.body.folder==="Models"){
+      try{(await import("../utils/geometry.mjs")).readModel(req.file.buffer)}
+      catch{check(false,"Use a static GLB with a single untextured mesh and up to 60,000 triangles")}
+    }
     const image = await (req.app.locals.previewAsset || publicAsset)(req.file, req.body.folder);
     const row = await Media.create({
       kind: image.kind,
@@ -434,14 +552,14 @@ router.put(
   "/media/:id",
   allow("media"),
   run(async (req, res) => {
-    const { name, alt, folder, archived } = req.body;
+    const { name, alt, folder, archived, caption } = req.body;
     const media = await Media.findById(req.params.id);
     if (!media || media.archived) return res.sendStatus(404);
     check(archived === undefined || typeof archived === "boolean", "Invalid media status");
     if (archived)
       check(
         !(await Page.exists({
-          $or: ["logo", "favicon", "sections.image", "sections.video", "sections.document"].map((k) => ({
+          $or: [...additionalMedia.map(key=>"sections."+key), "logo", "loginLogo", "mobileLogo", "heroLogo", "footerLogo", "favicon", "sections.image", "sections.video", "sections.document", ...Object.keys(seoPages).map((page) => `seo${page[0].toUpperCase()}${page.slice(1)}Image`)].map((k) => ({
             ["content." + k]: media.url,
           })),
         })),
@@ -451,13 +569,15 @@ router.put(
       if (req.app.locals.removePreviewAsset) await req.app.locals.removePreviewAsset(media.publicId);
       else {
         const result = await require("cloudinary").v2.uploader.destroy(media.publicId, {
-          resource_type: media.kind === "video" ? "video" : "image",
+          resource_type:media.kind==="model"?"raw":media.kind === "video" ? "video" : "image",
           invalidate: true,
         });
         check(["ok", "not found"].includes(result.result), "Storage deletion failed");
       }
     }
+    if(caption!==undefined)check(typeof caption==="string" && caption.length<=500,"Maximum caption length is 500");
     media.set({
+      caption:caption??media.caption,
       name: name ?? media.name,
       alt: alt ?? media.alt,
       folder: folder ?? media.folder,

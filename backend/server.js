@@ -30,19 +30,6 @@ app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
 
 const serveFrontend = process.env.SERVE_FRONTEND === "true";
-if (serveFrontend) {
-  const path = require("node:path");
-  const dist = path.resolve(__dirname, "../frontend/dist");
-  const index = path.join(dist, "index.html");
-  if (!require("node:fs").existsSync(index)) throw Error("Build frontend/dist before starting the combined service");
-  const files = express.static(dist, { index: false });
-  app.get(/^(?!\/api(?:\/|$)|\/socket\.io(?:\/|$)).*/, (req, res, next) => {
-    files(req, res, () => {
-      if (path.extname(req.path) || !req.accepts("html")) return next();
-      res.set("Cache-Control", "no-cache").sendFile(index);
-    });
-  });
-}
 if (require.main === module && !serveFrontend)
   app.get("/", (req, res) => {
     res.json({
@@ -65,6 +52,73 @@ app.use("/api/work-images", require("./routes/workImageRoutes"));
 app.use("/api/notifications", require("./routes/notificationRoutes"));
 app.use("/api/reports", require("./routes/reportRoutes"));
 app.use("/api/records", require("./routes/recordRoutes"));
+
+const {pages:publicPaths,slug,visibleSite,metadata}=require("./utils/publicSite");
+const xml = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+app.get("/sitemap.xml", async (req, res, next) => {
+  try {
+    const page = await mongoose.model("SiteVersion").findOne({ published: true }).sort("-createdAt -_id").lean();
+    const content = visibleSite(page) || {};
+    if(content.withdrawn)return res.type("application/xml").send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>');
+    const base = String(content.seoSiteUrl || process.env.PUBLIC_SITE_URL || process.env.CLIENT_URL || "").replace(/\/$/, "");
+    if (!base) return res.status(503).type("text/plain").send("Set PUBLIC_SITE_URL or CLIENT_URL to generate the sitemap.");
+    const urls = page ? Object.entries(publicPaths).filter(([key]) => !content[`seo${key[0].toUpperCase()}${key.slice(1)}NoIndex`] && content[`page${key[0].toUpperCase()}${key.slice(1)}Published`] !== false).map(([key, path]) => {
+      const canonical = content[`seo${key[0].toUpperCase()}${key.slice(1)}Canonical`];
+      return canonical || (base + path);
+    }) : [];
+    const sections = (content.sections || []).filter((section) => !section.disabled);
+    for (const section of sections) {
+      if (/^\/pages\/[a-z0-9-]+$/.test(section.page) && !urls.includes(base+section.page)) urls.push(base+section.page);
+    }
+    if (page && !content.seoServicesNoIndex && content.pageServicesPublished !== false) {
+      const products = sections.filter((section) => section.kind === "Product");
+      const names = [...products, ...sections.filter((section) => section.kind === "Services").flatMap((section) => String(section.text || "").split("\n").filter(Boolean).map((heading) => ({ heading })))];
+      const seen = new Set();
+      for (const product of names) {
+        const path = "/services/" + slug(product.slug || product.heading);
+        if (path.endsWith("/") || seen.has(path)) continue;
+        seen.add(path);
+        urls.push(base + path);
+      }
+    }
+    if (page && !content.seoPortfolioNoIndex && content.pagePortfolioPublished !== false) {
+      for (const project of sections.filter((section) => section.kind === "Portfolio")) {
+        const path = "/portfolio/" + slug(project.slug || project.heading);
+        if (!path.endsWith("/")) urls.push(base + path);
+      }
+    }
+    const entries = [...new Set(urls)].map((loc) => `<url><loc>${xml(loc)}</loc>${page.updatedAt ? `<lastmod>${new Date(page.updatedAt).toISOString()}</lastmod>` : ""}</url>`).join("");
+    res.set("Cache-Control", "public, max-age=300").type("application/xml").send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`);
+  } catch (error) { next(error); }
+});
+app.get("/robots.txt", (req, res) => {
+  const origin = String(process.env.PUBLIC_SITE_URL || process.env.CLIENT_URL || "").replace(/\/$/, "");
+  const privateRoutes = ["login", "store-admin", "erp", "projects", "outlets", "recce", "work-orders", "enquiries", "employees", "attendance", "clients", "inventory", "suppliers", "stock-movements", "cash-flow", "purchases", "invoices", "payments", "locations", "payroll", "leave", "audit-logs", "notifications", "reports", "api"];
+  const body = ["User-agent: *", "Allow: /", ...privateRoutes.map((route) => `Disallow: /${route}`), ...(origin ? [`Sitemap: ${origin}/sitemap.xml`] : [])].join("\n") + "\n";
+  res.set("Cache-Control", "public, max-age=300").type("text/plain").send(body);
+});
+
+if (serveFrontend) {
+  const path = require("node:path");
+  const dist = path.resolve(__dirname, "../frontend/dist");
+  const index = path.join(dist, "index.html");
+  if (!require("node:fs").existsSync(index)) throw Error("Build frontend/dist before starting the combined service");
+  app.use(require("./utils/compressedAssets")(dist));
+  const files = express.static(dist, { index: false });
+  const shell = require("node:fs").readFileSync(index,"utf8");
+  app.get(/^(?!\/api(?:\/|$)|\/socket\.io(?:\/|$)).*/, (req, res, next) => {
+    files(req, res, () => {
+      if (path.extname(req.path) || !req.accepts("html")) return next();
+      res.set("Cache-Control","no-cache");
+      if(!Object.values(publicPaths).includes(req.path) && !/^\/(services|portfolio|pages)\//.test(req.path))
+        return res.send(metadata(shell,req.path,null).html);
+      mongoose.model("SiteVersion").findOne({published:true}).sort("-createdAt -_id").lean().then(page=>{
+        const result=metadata(shell,req.path,visibleSite(page));
+        res.status(result.status).send(result.html);
+      }).catch(()=>res.send(metadata(shell,req.path,null).html));
+    });
+  });
+}
 
 io.use(async (socket, next) => {
   try {

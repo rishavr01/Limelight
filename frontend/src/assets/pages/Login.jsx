@@ -1,3 +1,4 @@
+import api from "../../services/api";
 
 import React, { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -8,6 +9,12 @@ import "./Login.css";
 const year = new Date().getFullYear();
 
 export default function Login() {
+  const [logo,setLogo]=useState("");
+  React.useEffect(()=>{
+    const controller=new AbortController();
+    api.get("/site",{signal:controller.signal}).then(({data})=>setLogo(data?.loginLogo || data?.logo || "")).catch(()=>{});
+    return ()=>controller.abort();
+  },[]);
   const { login } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -63,7 +70,7 @@ export default function Login() {
       <section className="login-brand-panel">
         <div className="login-brand-content">
           <div className="login-logo">
-            <div className="login-logo-mark">L</div>
+            {logo ? <img src={logo} alt="" style={{maxWidth:150,maxHeight:54,objectFit:"contain"}}/> : <div className="login-logo-mark">L</div>}
             <div>
               <h2>LIMELIGHT</h2>
               <span>ADVERTISING & MARKETING NETWORK</span>
@@ -89,7 +96,7 @@ export default function Login() {
       <section className="login-form-panel">
         <div className="login-form-container">
           <div className="login-mobile-brand">
-            <div className="login-logo-mark">L</div>
+            {logo ? <img src={logo} alt="" style={{maxWidth:150,maxHeight:54,objectFit:"contain"}}/> : <div className="login-logo-mark">L</div>}
             <span>LIMELIGHT</span>
           </div>
 

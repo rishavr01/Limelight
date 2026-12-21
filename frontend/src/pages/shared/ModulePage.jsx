@@ -1,3 +1,4 @@
+import {ApproveCopy} from "../../PortfolioRelease";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Plus, RefreshCw, Search, X } from "lucide-react";
 import { erpApi as api } from "../../services/api";
@@ -1013,6 +1014,7 @@ export default function ModulePage({ module }) {
                     canDeactivate) && (
                     <td>
                       <div className="module-inline-action">
+                        {module==="projects" && ["super_admin","office_admin"].includes(user?.role) && <ApproveCopy id={row._id}/>}
                         {employeeWorkAction && ["assigned", "pending"].includes(row.status) && (
                           <button
                             className="module-row-action"

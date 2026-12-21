@@ -6,6 +6,7 @@ const fs = require("fs"),
   path = require("path"),
   express = require("express");
 async function start() {
+  const port=Number(process.env.PREVIEW_PORT||4173);
   const root = fs.mkdtempSync(path.join(require("os").tmpdir(), "limelight-preview-"));
   const dist = path.resolve(__dirname, "../../frontend/dist");
   const assets = path.join(root, "media");
@@ -15,7 +16,7 @@ async function start() {
     if (key.startsWith("CLOUDINARY") || key === "MONGO_URI") delete process.env[key];
   process.env.SERVE_FRONTEND = "false";
   process.env.JWT_SECRET = randomUUID();
-  process.env.CLIENT_URL = "http://127.0.0.1:4173";
+  process.env.CLIENT_URL = "http://127.0.0.1:"+port+"";
   const { app, server } = require("../server");
   await mongoose.connect(db.getUri());
   const User = require("../models/User");
@@ -38,7 +39,7 @@ async function start() {
   // no external API calls from a local build
   const preview = express.Router();
   preview.use((req, res, next) => {
-    res.setHeader("Content-Security-Policy", "connect-src 'self' ws://127.0.0.1:4173; object-src 'none'");
+    res.setHeader("Content-Security-Policy", "connect-src 'self' ws://127.0.0.1:"+port+"; object-src 'none'");
     next();
   });
   preview.use(
@@ -48,11 +49,12 @@ async function start() {
       setHeaders: (r) => r.setHeader("X-Content-Type-Options", "nosniff"),
     }),
   );
+  preview.use(require("../utils/compressedAssets")(dist));
   preview.use(express.static(dist));
   preview.get("*", (req, res) => res.sendFile(path.join(dist, "index.html")));
   app.locals.preview = preview;
-  app.locals.previewAsset = async (file) => {
-    const ext = {
+  app.locals.previewAsset = async (file,folder) => {
+    const ext = folder==="Models"?"glb":{
       "image/webp": "webp",
       "image/jpeg": "jpg",
       "image/png": "png",
@@ -63,13 +65,13 @@ async function start() {
     const key = randomUUID() + "." + ext;
     await fs.promises.writeFile(path.join(assets, key), file.buffer);
     return {
-      kind: ext === "mp4" ? "video" : ext === "pdf" ? "document" : "image",
+      kind:ext==="glb"?"model":ext === "mp4" ? "video" : ext === "pdf" ? "document" : "image",
       secure_url: "/preview-assets/" + key,
       public_id: key,
     };
   };
   app.locals.removePreviewAsset = (id) => fs.promises.unlink(path.join(assets, path.basename(id)));
-  server.listen(4173, "127.0.0.1", () => console.log("Preview http://127.0.0.1:4173", credentials));
+  server.listen(port, "127.0.0.1", () => console.log("Preview http://127.0.0.1:"+port+"", credentials));
 }
 start().catch((error) => {
   console.error(error.message);

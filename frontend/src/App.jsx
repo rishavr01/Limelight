@@ -1,9 +1,10 @@
-import React from "react";
+import React, { Suspense } from "react";
 import "./AppLayout.css";
 import "./agency.css";
-import Field from "./Field";
-import { Store, Admin, Enquiries } from "./Store";
-import ModulePage from "./pages/shared/ModulePage";
+import { pages } from "./storeContent";
+import { Store } from "./Store";
+const Admin = React.lazy(() => import("./WebsiteAdmin").then(m => ({ default: m.Admin })));
+const Enquiries = React.lazy(() => import("./WebsiteAdmin").then(m => ({ default: m.Enquiries })));
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 
 import { useAuth } from "./context/session";
@@ -15,28 +16,30 @@ import Login from "./assets/pages/Login";
 import DashboardLayout from "./layouts/DashboardLayout";
 
 // Role-based dashboards
-import SuperAdminDashboard from "./pages/superadmin/SuperAdminDashboard";
-import OfficeDashboard from "./pages/office/OfficeDashboard";
-import GodownDashboard from "./pages/godown/GodownDashboard";
-import EmployeeDashboard from "./pages/employee/EmployeeDashboard";
-import Employees from "./pages/shared/Employees";
-import Attendance from "./pages/shared/Attendance";
-import Clients from "./pages/shared/Clients";
-import WorkOrders from "./pages/shared/WorkOrders";
-import Inventory from "./pages/shared/Inventory";
-import Suppliers from "./pages/shared/Suppliers";
-import StockTransactions from "./pages/shared/StockTransactions";
-import CashTransactions from "./pages/shared/CashTransactions";
-import Invoices from "./pages/shared/Invoices";
-import Payments from "./pages/shared/Payments";
-import Locations from "./pages/shared/Locations";
-import Outlets from "./pages/shared/Outlets";
-import Payroll from "./pages/shared/Payroll";
-import LeaveRequests from "./pages/shared/LeaveRequests";
-import AuditLogs from "./pages/shared/AuditLogs";
-import Notifications from "./pages/shared/Notifications";
-import Reports from "./pages/shared/Reports";
-import Purchases from "./pages/shared/Purchases";
+const Field = React.lazy(() => import("./Field"));
+const ModulePage = React.lazy(() => import("./pages/shared/ModulePage"));
+const SuperAdminDashboard = React.lazy(() => import("./pages/superadmin/SuperAdminDashboard"));
+const OfficeDashboard = React.lazy(() => import("./pages/office/OfficeDashboard"));
+const GodownDashboard = React.lazy(() => import("./pages/godown/GodownDashboard"));
+const EmployeeDashboard = React.lazy(() => import("./pages/employee/EmployeeDashboard"));
+const Employees = React.lazy(() => import("./pages/shared/Employees"));
+const Attendance = React.lazy(() => import("./pages/shared/Attendance"));
+const Clients = React.lazy(() => import("./pages/shared/Clients"));
+const WorkOrders = React.lazy(() => import("./pages/shared/WorkOrders"));
+const Inventory = React.lazy(() => import("./pages/shared/Inventory"));
+const Suppliers = React.lazy(() => import("./pages/shared/Suppliers"));
+const StockTransactions = React.lazy(() => import("./pages/shared/StockTransactions"));
+const CashTransactions = React.lazy(() => import("./pages/shared/CashTransactions"));
+const Invoices = React.lazy(() => import("./pages/shared/Invoices"));
+const Payments = React.lazy(() => import("./pages/shared/Payments"));
+const Locations = React.lazy(() => import("./pages/shared/Locations"));
+const Outlets = React.lazy(() => import("./pages/shared/Outlets"));
+const Payroll = React.lazy(() => import("./pages/shared/Payroll"));
+const LeaveRequests = React.lazy(() => import("./pages/shared/LeaveRequests"));
+const AuditLogs = React.lazy(() => import("./pages/shared/AuditLogs"));
+const Notifications = React.lazy(() => import("./pages/shared/Notifications"));
+const Reports = React.lazy(() => import("./pages/shared/Reports"));
+const Purchases = React.lazy(() => import("./pages/shared/Purchases"));
 
 // Loading screen
 function LoadingScreen() {
@@ -110,10 +113,12 @@ export default function App() {
   }
 
   return (
-    <Routes>
-      {["/", "/about", "/services", "/portfolio", "/contact", "/request-quote"].map((path) => (
+    <Suspense fallback={<LoadingScreen />}><Routes>
+      {["/", ...Object.keys(pages),"/pages/:slug"].map((path) => (
         <Route key={path} path={path} element={<Store />} />
       ))}
+      <Route path="/services/:slug" element={<Store />} />
+      <Route path="/portfolio/:slug" element={<Store />} />
       <Route
         path="/store-admin/login"
         element={<Navigate to="/login?portal=website" replace />}
@@ -161,9 +166,8 @@ export default function App() {
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/reports" element={<Reports />} />
 
-        {/* Unknown routes */}
-        <Route path="*" element={<Navigate to="/erp" replace />} />
       </Route>
-    </Routes>
+      <Route path="*" element={<Store />} />
+    </Routes></Suspense>
   );
 }
