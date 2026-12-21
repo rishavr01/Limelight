@@ -100,3 +100,23 @@
 .store .Hero .city[data-environment=day] .haze{opacity:.75}
 @media(prefers-reduced-motion:reduce){.store .Hero .city,.store .Hero .city .camera,.store .Hero .city .haze,.store .Hero .city .art{transition:none!important}.store .Hero .sky-switch svg{animation:none!important}}
 @media(max-width:600px){.store .Hero .sky-switch button{min-height:40px;padding:8px 10px}.store .Hero .sky-switch button span{font-size:12px}}
+
+/* Fascia-registered configurator surface for the storefront photograph. */
+.store .mock[data-space="0"] .sample,.store .mock[data-space="1"] .sample{position:absolute;left:0;top:19%;width:100%;height:25.5%;box-sizing:border-box;border:0;clip-path:polygon(0 0,100% 0,100% 100%,0 100%);border-radius:0;display:grid;place-items:center;background:linear-gradient(110deg,color-mix(in srgb,var(--panel-color) 92%,#fff),var(--panel-color) 68%,color-mix(in srgb,var(--panel-color) 86%,#536273))!important;box-shadow:0 8px 14px #26344242,inset 0 2px 2px #fff8,inset 0 -5px 8px #4653632c;transition:background 500ms ease,filter 500ms ease,transform 180ms ease;transform-style:preserve-3d}
+.store .mock[data-panel-material="brushed-silver"] .sample{background-color:var(--panel-color);background-image:repeating-linear-gradient(175deg,#ffffff18 0 1px,transparent 1px 4px),linear-gradient(110deg,color-mix(in srgb,var(--panel-color) 92%,#fff),var(--panel-color) 68%,color-mix(in srgb,var(--panel-color) 86%,#536273))!important}
+.store .mock[data-panel-material="matte-white"] .sample{filter:saturate(.35);box-shadow:0 8px 14px #26344236,inset 0 2px 2px #fff9}
+.store .mock[data-panel-material="champagne"] .sample{background-color:#E5DAC9}
+.store .mock[data-panel-material="polished-metal"] .sample{background-color:var(--panel-color);background-image:linear-gradient(100deg,#fff9,var(--panel-color) 22%,#fff8 47%,#59758f2c 70%,var(--panel-color))!important}
+.store .mock .sample b{color:var(--letter-color)!important;transition:color 450ms ease,text-shadow 450ms ease,filter 450ms ease}
+.store .mock[data-letter-material="brushed-metal"] .sample b{filter:drop-shadow(0 1px 0 #ffffff80) drop-shadow(0 3px 1px #46536366)}
+.store .mock[data-letter-material="polished-metal"] .sample b{background:linear-gradient(180deg,#fff,var(--letter-color) 30%,#fff 52%,var(--letter-color));background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 3px 2px #46536370)}
+.store .mock[data-letter-material="illuminated"] .sample b{filter:drop-shadow(0 0 calc(12px*var(--light-strength)) var(--light-color))}
+.store .Simulator{scroll-margin-top:120px}
+.store .lab-tools{padding:clamp(16px,2vw,30px);background:#F0F2F4;border:1px solid #DDE1E5;box-shadow:0 16px 40px #4653630c}
+.store .lab-tools :is(label,input,select,button){min-width:0}
+.store .lab-tools select,.store .lab-tools input:not([type=color]){min-height:46px;border:1px solid #C4C9CF;border-radius:10px;padding:10px 12px;background:linear-gradient(180deg,#fff,#F0F2F4);box-shadow:inset 0 1px #fff,0 2px 5px #46536310;accent-color:#59758F}
+.store .lab-tools input[type=color]{height:46px;border:1px solid #C4C9CF;border-radius:10px;background:#fff;padding:4px}
+.store .lab-tools label{color:#465363;font-weight:600}
+.store .lab-tools button{border-radius:999px}
+.store .lab-tools button[aria-pressed=true]{background:#465363;color:#fff}
+@media(max-width:760px){.store .lab{grid-template-columns:minmax(0,1fr)}.store .lab-tools{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}

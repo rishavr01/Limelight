@@ -7,7 +7,7 @@ const samples = ["shop","shop","outdoor","van","booth","office"];
 
 export function Studio({section,site}) {
   const [state,set] = useState({});
-  const {type=0,space=0,word=section.boardText||site.name,ink="#ffebc9",panel="#541323",angle=0,light=70,night=false,creative=0}=state;
+  const {type=0,space=0,word=section.boardText||site.name,ink="#59758F",panel="#C4C9CF",angle=0,light=70,night=false,creative=0,panelMaterial="brushed-silver",letterMaterial="acrylic",lightColor="#FFF4DF",lightIntensity=70}=state;
   const change=patch=>set({...state,...patch});
   const images=[section.image,section.beforeImage,section.extraImage,section.extraImage2].filter(Boolean);
   const background=images[creative] || "/campaign/cards/"+samples[space]+".jpg";
@@ -15,12 +15,12 @@ export function Studio({section,site}) {
   function preview(type,label){
   const depth=[10,0,5,3,8,6,9,2,0,1][type];
   const glow=[5,0,3,19,23,12,0,0,0,9][type]*light/70;
-  return <div className="mock" data-space={space} style={{"--size":[80,80,52,48,55,49][space]}}>
+  return <div className="mock" data-space={space} data-panel-material={panelMaterial} data-letter-material={letterMaterial} style={{"--size":[80,80,52,48,55,49][space]}}>
       <img loading="lazy" src={background} srcSet={!images.length && space<2?"/campaign/small/shop.jpg 420w, /campaign/cards/shop.jpg 768w":undefined} sizes="(max-width: 760px) 90vw, 65vw" alt="" style={{filter:night?"brightness(.29)":"brightness(.84)"}}/>
-      <div className="sample" style={{transform:"rotateY("+angle+"deg)",background:state.panel || "transparent"}}>
+      <div className="sample" style={{transform:"rotateY("+angle+"deg)","--panel-color":panel,"--letter-color":ink,"--light-color":lightColor,"--light-strength":lightIntensity/100}}>
         <div style={{transformStyle:"preserve-3d",fontSize:"calc(var(--size) * "+Math.min(.105,1.02/Math.max(1,word.length))+"cqw)"}}>
-          {Array.from({length:depth},(_,i)=><b aria-hidden="true" key={i} style={{transform:"translateZ("+i+"px)",color:type===6?"#a49981":"#5b483b"}}>{word}</b>)}
-          <b style={{transform:"translateZ("+depth+"px)",color:ink,textShadow:depth?"0 0 "+glow+"px "+ink+", 0 5px 3px #140703aa":"none",filter:"brightness("+(.5+light/110)+")"}}>{word}</b>
+          {Array.from({length:depth},(_,i)=><b aria-hidden="true" key={i} style={{transform:"translateZ("+i+"px)",color:"color-mix(in srgb,"+ink+" 62%,#344454)"}}>{word}</b>)}
+          <b style={{transform:"translateZ("+depth+"px)",color:ink,textShadow:depth?"0 0 "+glow+"px "+lightColor+", 0 5px 3px #26344266":"none",filter:"brightness("+(.5+light/110)+")"}}>{word}</b>
         </div>
       </div>
       <span>{label || "Illustrative preview · "+spaces[space]}</span>
@@ -32,9 +32,13 @@ export function Studio({section,site}) {
       <label>Lettering<input value={word} maxLength={24} onChange={e=>change({word:e.target.value})}/></label>
       {[[spaces,space,"space","Placement"],[finishes,type,"type","Sign type"]].map(([rows,v,key,title])=><label key={key}>{title}<select value={v} onChange={e=>change({[key]:+e.target.value,...(key==="type"?{compare:false}:{})})}>{rows.map((r,i)=><option key={r} value={i}>{r}</option>)}</select></label>)}
       <label>Angle<input type="range" min="-45" max="45" value={angle} onChange={e=>change({angle:+e.target.value})}/></label>
-      <label>Lighting<input type="range" value={light} onChange={e=>change({light:+e.target.value})}/></label>
+      <label>Sign brightness<input type="range" min="0" max="100" value={light} onChange={e=>change({light:+e.target.value})}/></label>
+      <label>Lighting colour<input type="color" value={lightColor} onChange={e=>change({lightColor:e.target.value})}/></label>
+      <label>Lighting intensity<input type="range" min="0" max="100" value={lightIntensity} onChange={e=>change({lightIntensity:+e.target.value})}/></label>
       <label>Letters<input type="color" value={ink} onChange={e=>change({ink:e.target.value})}/></label>
       <label>Panel<input type="color" value={panel} onChange={e=>change({panel:e.target.value})}/></label>
+      <label>Panel material<select value={panelMaterial} onChange={e=>change({panelMaterial:e.target.value})}><option value="brushed-silver">Brushed silver</option><option value="matte-white">Matte white</option><option value="champagne">Champagne</option><option value="polished-metal">Polished metal</option><option value="custom">Custom colour</option></select></label>
+      <label>Letter material<select value={letterMaterial} onChange={e=>change({letterMaterial:e.target.value})}><option value="acrylic">Acrylic</option><option value="brushed-metal">Brushed metal</option><option value="polished-metal">Polished metal</option><option value="illuminated">Illuminated</option></select></label>
       <button aria-pressed={!!compare} onClick={()=>change({compare:!compare})}>{compare?"Single view":"Compare 2D and 3D"}</button>
       <button aria-pressed={night} onClick={()=>change({night:!night})}>{night?"Daylight":"Night view"}</button>
       {images.length>1 && <button onClick={()=>change({creative:(creative+1)%images.length})}>Change creative</button>}

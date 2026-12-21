@@ -1,7 +1,9 @@
 import {useEffect,useRef} from "react";
 
-export function ProductCanvas({src,finish,quality,night,onReady}){
+export function ProductCanvas({src,finish,quality,night,environment,onReady}){
   const ref=useRef(null);
+  const rendererRef=useRef(null);
+  const environmentRef=useRef(environment||(night?"night":"day"));
   useEffect(()=>{
     const canvas=ref.current,win=canvas.ownerDocument.defaultView;
     const query=win.matchMedia("(min-width: 761px) and (prefers-reduced-motion: no-preference)");
@@ -20,7 +22,8 @@ export function ProductCanvas({src,finish,quality,night,onReady}){
         const bytes=src?await fetch(src,{signal,credentials:"omit"}).then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()}):null;
         const {renderProduct}=await import("./renderProduct");
         if(signal.aborted)return;
-        dispose=renderProduct(canvas,bytes&&new Uint8Array(bytes),finish,quality,night);
+        dispose=renderProduct(canvas,bytes&&new Uint8Array(bytes),finish,quality,environmentRef.current);
+        rendererRef.current=dispose;
         onReady(true);
       }catch{if(!signal.aborted)stop()}
     }
@@ -35,7 +38,8 @@ export function ProductCanvas({src,finish,quality,night,onReady}){
     canvas.addEventListener("webglcontextlost",lost);
     canvas.addEventListener("webglcontextrestored",sync);
     return ()=>{observer.disconnect();mode.disconnect();query.removeEventListener("change",sync);
-      canvas.removeEventListener("webglcontextlost",lost);canvas.removeEventListener("webglcontextrestored",sync);stop()};
-  },[src,finish,quality,night,onReady]);
+      canvas.removeEventListener("webglcontextlost",lost);canvas.removeEventListener("webglcontextrestored",sync);stop();rendererRef.current=null};
+  },[src,finish,quality,onReady]);
+  useEffect(()=>{environmentRef.current=environment||(night?"night":"day");rendererRef.current?.setEnvironment?.(environmentRef.current)},[environment,night]);
   return <canvas className="model-preview" aria-hidden="true" ref={ref}/>;
 }

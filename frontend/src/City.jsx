@@ -1,6 +1,6 @@
 import {ProductCanvas} from "./ProductCanvas";
 import { useState,useRef,useEffect } from "react";
-import { BadgeCheck, Zap, MapPin, Users, Sunrise, Sun, MoonStar } from "lucide-react";
+import { BadgeCheck, Zap, MapPin, Users } from "lucide-react";
 
 export function Benefits({ text }) {
   return <aside className="benefits">{text.split("\n").filter(Boolean).map((row,i)=>{
@@ -13,10 +13,32 @@ export function Benefits({ text }) {
 export function City({ site, s, options }) {
   const [index,set]=useState(0);
   const root=useRef(null);
-  const [override,light]=useState("");
+  const [environment,setEnvironment]=useState(s.environment||"sunrise");
   const [ready,loaded]=useState(false);
-  const sky=override||s.environment||"sunset";
-  const timeOfDay=sky==="sunset"?"morning":sky;
+  const slides=[s.image || s.boardText || site.logo || site.name, s.beforeImage || options[0], s.extraImage || options[1]].filter(Boolean);
+  const current=slides[index] || slides[0];
+  const photo=[s.image,site.logo,s.beforeImage,s.extraImage].includes(current);
+  const sky=environment;
+  useEffect(()=>{
+    const el=root.current,doc=el.ownerDocument,win=doc.defaultView;
+    const reduce=win.matchMedia("(prefers-reduced-motion: reduce)"),phases=["sunrise","day","sunset","night"];
+    let visible=false,frame=0,lastPhase=-1,elapsed=0,lastNow=0,creativeAt=0;
+    const total=Math.max(40,Math.min(600,Number(s.environmentDuration)||180))*1000;
+    const speed=Math.max(.25,Math.min(3,Number(s.environmentSpeed)||1));
+    const phaseMs=total/(4*speed);
+    function tick(now){
+      if(!visible||doc.hidden||reduce.matches)return;
+      if(lastNow)elapsed+=Math.min(100,now-lastNow);lastNow=now;
+      const phase=Math.floor((elapsed%(phaseMs*4))/phaseMs);
+      if(phase!==lastPhase){lastPhase=phase;setEnvironment(phases[phase]);}
+      if(slides.length>1&&elapsed-creativeAt>Math.max(8000,Number(s.creativeDuration)||14000)){creativeAt=elapsed;set(i=>(i+1)%slides.length)}
+      frame=win.requestAnimationFrame(tick);
+    }
+    function sync(){win.cancelAnimationFrame(frame);lastNow=0;if(reduce.matches){setEnvironment("day");return}if(visible&&!doc.hidden)frame=win.requestAnimationFrame(tick)}
+    const observer=new win.IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()},{threshold:.08});
+    observer.observe(el);doc.addEventListener("visibilitychange",sync);reduce.addEventListener("change",sync);sync();
+    return()=>{observer.disconnect();win.cancelAnimationFrame(frame);doc.removeEventListener("visibilitychange",sync);reduce.removeEventListener("change",sync)};
+  },[s.environmentDuration,s.environmentSpeed,s.creativeDuration,slides.length]);
   useEffect(()=>{
     const el=root.current, doc=el.ownerDocument, win=doc.defaultView, parent=el.closest(".Hero");
     const reduce=win.matchMedia("(prefers-reduced-motion: reduce)");
@@ -59,22 +81,17 @@ export function City({ site, s, options }) {
       reduce.removeEventListener("change",sync);win.removeEventListener("resize",sync);
     }
   },[s,site.animationsEnabled]);
-  const slides=[s.image || s.boardText || site.logo || site.name, s.beforeImage || options[0], s.extraImage || options[1]].filter(Boolean);
-  const current=slides[index] || slides[0];
-  const photo=[s.image,site.logo,s.beforeImage,s.extraImage].includes(current);
   return <>
-    <div ref={root} className="stage city" data-environment={sky} data-time={timeOfDay} data-shadow={s.boardShadow} data-camera={s.cameraSpeed} data-traffic={s.trafficSpeed} data-mobile={s.boardMobile} data-light={s.boardLight} data-motion={s.boardMotion}>
+    <div ref={root} className="stage city" data-environment={sky} data-environment-duration={s.environmentDuration||180} data-environment-speed={s.environmentSpeed||1} data-shadow={s.boardShadow} data-camera={s.cameraSpeed} data-traffic={s.trafficSpeed} data-mobile={s.boardMobile} data-light={s.boardLight} data-motion={s.boardMotion}>
       <div className="camera" style={s.extraImage2 ? {backgroundImage:'url("'+s.extraImage2+'")'} : undefined}>
         <div className="haze" aria-hidden="true"/>
         <div className="art" data-rendered={ready && index===0} key={current} style={{translate:(Number(s.position)||0)+"%",scale:Number(s.scale)||1,rotate:(Number(s.rotation)||0)+"deg"}}>
-          {s.model && index===0 && site.animationsEnabled!==false && !s.desktopStill && s.boardMotion!=="off" && <ProductCanvas src={s.model} night={sky==="night"} quality={s.quality} onReady={loaded}/>}
+          {s.model && index===0 && site.animationsEnabled!==false && !s.desktopStill && s.boardMotion!=="off" && <ProductCanvas src={s.model} environment={sky} quality={s.quality} onReady={loaded}/>}
           {photo ? <picture>{!index && s.mobileImage && <source media="(max-width:760px)" srcSet={s.mobileImage}/>}<img src={current} alt={s.alt || site.name}/></picture> :
           <div className="board-brand"><strong>{index ? current : s.billboardLabel || current}</strong>{!index && <span>{site.tagline}</span>}</div>}
         </div>
       </div>
     </div>
-    {s.lightingPicker!=="hide" && <div className="sky-switch" role="group" aria-label="Billboard time of day" data-selected={timeOfDay}>{["morning","day","night"].map((v,i)=>{const Icon=[Sunrise,Sun,MoonStar][i];const actual=v==="morning"?"sunset":v;return <button key={v} className={"time-"+v} aria-label={"Preview "+v} aria-pressed={timeOfDay===v} onClick={()=>light(actual)}><Icon aria-hidden size={19}/><span>{v[0].toUpperCase()+v.slice(1)}</span></button>})}</div>}
-    {slides.length>1 && <aside className="slide-picker">{slides.map((label,i)=><button key={i} aria-pressed={index===i} onClick={()=>set(i)}>0{i+1}</button>)}</aside>}
     {s.curves!=="hidden" && <svg className="ribbons" viewBox="0 0 1536 130" preserveAspectRatio="none" aria-hidden="true">
       <path fill="var(--wine)" d="M0 8Q42 85 120 130H0ZM1168 130C1300 85 1400 5 1536 0V130Z"/>
       <path fill="#180412" opacity=".5" d="M1220 130Q1430 42 1536 30V130Z"/>

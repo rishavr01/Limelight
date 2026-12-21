@@ -401,6 +401,11 @@ router.post(
           typeof section.heading === "string",
         "Invalid section text",
       );
+    for(const section of content.sections.filter(row=>row.kind==="Hero")){
+      if(section.environmentDuration!=null)check(Number.isFinite(Number(section.environmentDuration))&&Number(section.environmentDuration)>=40&&Number(section.environmentDuration)<=600,"Invalid environment duration");
+      if(section.environmentSpeed!=null)check(Number.isFinite(Number(section.environmentSpeed))&&Number(section.environmentSpeed)>=.25&&Number(section.environmentSpeed)<=3,"Invalid environment speed");
+      if(section.creativeDuration!=null)check(Number.isFinite(Number(section.creativeDuration))&&Number(section.creativeDuration)>=8000&&Number(section.creativeDuration)<=120000,"Invalid creative duration");
+    }
     const slugs = new Set();
     for (const section of content.sections.filter((row) => ["Product", "Portfolio"].includes(row.kind))) {
       if (!section.slug) continue;

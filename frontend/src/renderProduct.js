@@ -2,7 +2,7 @@ import * as T from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { readModel } from "../../backend/utils/geometry.mjs";
 
-export function renderProduct(canvas,bytes,finish,quality,night){
+export function renderProduct(canvas,bytes,finish,quality,environment="day"){
   const gl=canvas.getContext("webgl2",{alpha:true,antialias:true});
   if(!gl)throw Error("No WebGL2");
   const raw=bytes && readModel(bytes);
@@ -27,11 +27,13 @@ export function renderProduct(canvas,bytes,finish,quality,night){
   });
   const mesh=new T.Mesh(geometry,material);
   mesh.scale.setScalar(1/Math.max(.0001,geometry.boundingSphere.radius));
-  const key=new T.DirectionalLight(night?0xffb58b:0xffedd8,night?2:3);
+  const key=new T.DirectionalLight(0xffffff,2.7),fill=new T.AmbientLight(0xffffff,.8);
   key.position.set(3,4,5);
-  scene.add(mesh,key);
+  scene.add(mesh,key,fill);
+  const lightingModes={sunrise:{color:0xffd3a1,intensity:2.45,fill:.72,exposure:1.03,position:[-4,2,5]},day:{color:0xfff4df,intensity:3.1,fill:1.02,exposure:1.15,position:[3,5,4]},sunset:{color:0xffb780,intensity:2.2,fill:.64,exposure:.96,position:[-4,1,3]},night:{color:0xc3d7ff,intensity:1.05,fill:.34,exposure:.78,position:[-2,4,2]}};
+  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1;
   camera.position.z=4;
-  let yaw=-.26,tilt=.12;
+  let yaw=-.26,tilt=.12,transitionFrame=0;
   function draw(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if(!w||!h||canvas.ownerDocument.hidden)return;
@@ -47,11 +49,33 @@ export function renderProduct(canvas,bytes,finish,quality,night){
     yaw=(e.clientX-box.left)/box.width-.5;tilt=(e.clientY-box.top)/box.height-.5;
     draw();
   }
+  function setEnvironment(mode){
+    const target=lightingModes[mode]||lightingModes.day;
+    if(transitionFrame)cancelAnimationFrame(transitionFrame);
+    const start={color:key.color.clone(),intensity:key.intensity,fill:fill.intensity,exposure:renderer.toneMappingExposure,position:key.position.clone()};
+    let began=0;
+    function step(now){
+      if(!began)began=now;
+      const t=Math.min(1,(now-began)/1800),smooth=t*t*(3-2*t);
+      key.color.copy(start.color).lerp(new T.Color(target.color),smooth);
+      key.intensity=T.MathUtils.lerp(start.intensity,target.intensity,smooth);
+      fill.intensity=T.MathUtils.lerp(start.fill,target.fill,smooth);
+      renderer.toneMappingExposure=T.MathUtils.lerp(start.exposure,target.exposure,smooth);
+      key.position.lerpVectors(start.position,new T.Vector3(...target.position),smooth);
+      scene.environmentIntensity=T.MathUtils.lerp(start.fill,target.fill,smooth);
+      draw();
+      if(t<1)transitionFrame=requestAnimationFrame(step);else transitionFrame=0;
+    }
+    transitionFrame=requestAnimationFrame(step);
+  }
+  setEnvironment(environment);
   const resize=new ResizeObserver(draw);
   resize.observe(canvas);draw();
   canvas.addEventListener("pointermove",move);
   canvas.ownerDocument.addEventListener("visibilitychange",draw);
-  return ()=>{resize.disconnect();canvas.removeEventListener("pointermove",move);
+  const dispose=()=>{if(transitionFrame)cancelAnimationFrame(transitionFrame);resize.disconnect();canvas.removeEventListener("pointermove",move);
     canvas.ownerDocument.removeEventListener("visibilitychange",draw);
     geometry.dispose();material.dispose();lighting.dispose();renderer.dispose()};
+  dispose.setEnvironment=setEnvironment;
+  return dispose;
 }

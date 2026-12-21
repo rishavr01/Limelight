@@ -98,12 +98,14 @@ async function run() {
   await panel.getByLabel("Billboard shadow").selectOption("strong");
   await panel.getByLabel("Interactive movement").selectOption("pointer");
   await panel.getByLabel("Scene quality").selectOption("low");
-  await panel.getByLabel("Environment").selectOption("night");
+  await panel.getByLabel("environmentDuration").fill("40");
+  await panel.getByLabel("environmentSpeed").fill("1.5");
   await panel.getByLabel("Traffic").selectOption("off");
   await field(panel,"boardText").fill("Studio artwork");
   await save(true);
   await live.reload();
-  await live.locator('.city[data-environment="night"][data-quality="low"][data-traffic="off"]').waitFor();
+  await live.locator('.city[data-environment][data-quality="low"][data-traffic="off"][data-environment-duration="40"][data-environment-speed="1.5"]').waitFor();
+  assert.equal(await live.locator(".sky-switch").count(),0);
   await page.frameLocator("iframe").getByText("Studio artwork").waitFor();
   await live.getByLabel("Search questions").fill("measurements");
   assert.equal(await live.locator(".faq-list details").count(),1);

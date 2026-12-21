@@ -21,24 +21,27 @@ async function run(browser){
   };
   await visit("/");
   await snap(page,"home");
-  for(const mode of ["night","day","morning"]){
-    await page.getByLabel("Preview "+mode,{exact:true}).click();
-    const environment=mode==="morning"?"sunset":mode;
-    await page.locator('.city[data-environment="'+environment+'"]').waitFor();
-    await page.waitForTimeout(850);
-    await snap(page,"hero-"+mode);
-  }
+  await page.locator('.city[data-environment]').waitFor();
+  assert.equal(await page.locator(".sky-switch").count(),0,"time-of-day controls must not be exposed");
   await page.locator(".mega-trigger").click();
   await page.locator(".mega a").first().waitFor();
   await snap(page,"menu");
   await page.keyboard.press("Escape");
-  await page.locator(".slide-picker button").nth(1).click();
-  await page.locator(".art").getByText("Outdoor Advertising").waitFor();
+  await page.locator(".art").waitFor();
   await snap(page,"billboard");
   await page.locator(".card-controls button").last().click();
   assert.match(await page.locator(".photos a").first().innerText(),/Signage/);
   await page.locator(".Simulator").scrollIntoViewIfNeeded();
-  await page.locator(".lab select").last().selectOption("4");
+  await page.getByLabel("Sign type").selectOption("4");
+  const fascia=page.locator('.mock[data-space="0"] .sample');
+  await page.getByLabel("Panel",{exact:true}).fill("#E5DAC9");
+  assert.equal(await fascia.evaluate(el=>getComputedStyle(el).getPropertyValue("--panel-color").trim().toLowerCase()),"#e5dac9");
+  await page.getByLabel("Letters",{exact:true}).fill("#59758F");
+  assert.equal(await page.locator(".mock .sample").first().evaluate(el=>getComputedStyle(el).getPropertyValue("--letter-color").trim().toLowerCase()),"#59758f");
+  await page.getByLabel("Panel material").selectOption("polished-metal");
+  await page.getByLabel("Letter material").selectOption("illuminated");
+  assert.equal(await page.locator(".mock").first().getAttribute("data-panel-material"),"polished-metal");
+  assert.equal(await page.locator(".mock").first().getAttribute("data-letter-material"),"illuminated");
   await page.getByText("Night view",{exact:true}).click();
   await page.waitForTimeout(900);
   await snap(page,"simulator");
@@ -52,7 +55,9 @@ async function run(browser){
     await snap(page,"placement-"+i);
   }
   await page.getByText("Reset preview").click();
-  assert.equal(await page.locator(".lab select").last().inputValue(),"0");
+  assert.equal(await page.getByLabel("Sign type").inputValue(),"0");
+  assert.equal(await page.getByLabel("Panel",{exact:true}).inputValue(),"#c4c9cf");
+  assert.equal(await page.getByLabel("Letters",{exact:true}).inputValue(),"#59758f");
   await page.getByRole("button",{name:"Flex",exact:true}).click();
   await page.locator(".material-picker h3").getByText("Flex").waitFor();
   await page.locator(".Footer").scrollIntoViewIfNeeded();
