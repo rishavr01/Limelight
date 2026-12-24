@@ -57,9 +57,8 @@ const Lead = model("WebsiteEnquiry", {
 });
 const isERP = (req) => req.portal !== "website" && ["super_admin", "office_admin"].includes(req.user.role);
 const allow = (permission) => (req, res, next) =>
-  req.user.role === "super_admin" ||
   (permission === "enquiries" && isERP(req)) ||
-  (req.user.role === "website_admin" && req.user.websitePermissions.includes(permission))
+  (req.user.role === "website_admin" && (req.user.websitePermissions || []).includes(permission))
     ? next()
     : res.sendStatus(403);
 router.get(
@@ -537,7 +536,19 @@ router.post(
 );
 router.get(
   "/media",
-  (req, res, next) => req.user.websitePermissions.includes("media") ? next() : allow("content")(req, res, next),
+  (req, res, next) => {
+    if (req.portal !== "website" || req.user.role !== "website_admin") {
+      return res.sendStatus(403);
+    }
+
+    const permissions = req.user.websitePermissions || [];
+
+    if (permissions.includes("media") || permissions.includes("content")) {
+      return next();
+    }
+
+    return res.sendStatus(403);
+  },
   run(async (req, res) => res.json(await Media.find({ archived: { $ne: true } }).sort("-createdAt"))),
 );
 router.post(

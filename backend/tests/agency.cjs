@@ -36,24 +36,19 @@ async function test() {
   }
   const login = async (role, website = false) => {
     const result = await call("auth/login", null, { email: role + "@test.invalid", password });
-    if (result.token) return result.token;
-    if (!result.selectionRequired) throw new Error("Login did not return a session or workspace challenge");
-    return (await call("auth/select-workspace", null, { challenge: result.challenge, workspace: website ? "website" : "erp" })).token;
+    if (!result.token) throw new Error("Login did not return a role-bound session");
+    return result.token;
   };
   for (const role of ["super_admin", "employee", "office_admin", "godown_admin"])
     await User.create({ role, name: role, password, email: role + "@test.invalid", isFirstLogin: false });
   const admin = await login("super_admin"),
     emp = await login("employee");
-  await call("site/admins", admin, {
-    name: "Content",
-    email: "website_admin@test.invalid",
-    password,
-    status: "active",
-    websitePermissions: ["content", "publish", "media"],
-  });
+  await call("site/admins", admin, null, "GET", 403);
+  await User.create({ name: "Content", email: "website_admin@test.invalid", password,
+    role: "website_admin", status: "active", websitePermissions: ["content", "publish", "media"] });
   const web = await login("website_admin", true);
   const websiteSuper = await login("super_admin", true);
-  await call("auth/users/" + new m.Types.ObjectId() + "/password", websiteSuper, {}, "PATCH", 403);
+  await call("auth/users/" + new m.Types.ObjectId() + "/password", websiteSuper, { password }, "PATCH", 404);
   await call("site/admins", web, {
     name: "Forbidden", email: "forbidden@test.invalid", password, status: "active", websitePermissions: ["enquiries"]
   }, "POST", 403);
@@ -207,7 +202,7 @@ async function test() {
   });
   assert.equal((await call("site")).logo, second.url);
   assert.equal((await call("site")).sections.length, 0);
-  await call("site/admins",admin,{name:"Content only",email:"content-only@test.invalid",password,status:"active",websitePermissions:["content"]});
+  await User.create({name:"Content only",email:"content-only@test.invalid",password,role:"website_admin",status:"active",websitePermissions:["content"]});
   const contentOnly=await login("content-only",true);
   await call("site/versions",contentOnly,null,"GET",200);
   await call("site/history",contentOnly,null,"GET",200);
@@ -223,7 +218,7 @@ async function test() {
   const location = await create("locations", { kind: "state", name: "Bihar" });
   const project = await create("projects", { client, name: "Test project", locations: [location] });
   const approved={heading:"Window concept",text:"Approved copy",approved:true};
-  for(const wrong of [web,websiteSuper,emp,godown])await call("site/releases/"+project,wrong,approved,"POST",403);
+  for(const wrong of [web,emp,godown])await call("site/releases/"+project,wrong,approved,"POST",403);
   await call("site/releases/"+project,admin,{...approved,approved:false},"POST",400);
   await call("site/releases/"+project,admin,{...approved,client},"POST",201);
   assert.deepEqual(await call("site/releases",web),[{heading:approved.heading,text:approved.text}]);
@@ -369,8 +364,6 @@ async function test() {
   await call(path + "/estimate", admin, { rate: "100" });
   assert.equal((await call("site/enquiries", admin))[0].estimates[0].amount, "100.00");
   await call(path, admin, { status: "Approved" }, "PUT");
-  await call(path + "/convert", websiteSuper, { client }, "POST", 403);
-  await call(path + "/estimate", websiteSuper, { rate: "1" }, "POST", 403);
   await call(path + "/convert", admin, { client });
   const converted = (await call("site/enquiries", admin))[0];
   assert.equal(converted.client, client);

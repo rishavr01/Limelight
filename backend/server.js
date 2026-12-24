@@ -128,9 +128,9 @@ io.use(async (socket, next) => {
     if (!token) return next(new Error("Authentication required"));
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findById(decoded.id).select("role status passwordChangedAt");
-    if (!user || user.role === "website_admin" || user.status !== "active")
+    if (!user || !["super_admin", "office_admin", "godown_admin", "employee"].includes(user.role) || user.status !== "active")
       return next(new Error("Account is inactive"));
-    if (decoded.portal && decoded.portal !== "erp") return next(new Error("Use the ERP sign-in portal"));
+    if (decoded.portal !== "erp") return next(new Error("Use the ERP sign-in portal"));
     if (user.passwordChangedAt && (decoded.issuedMs ?? decoded.iat * 1000) < user.passwordChangedAt.getTime())
       return next(new Error("Session expired"));
     socket.data.userId = String(user._id);

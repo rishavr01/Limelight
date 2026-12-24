@@ -58,7 +58,6 @@ async function run() {
     await page.goto(base + "/login", { waitUntil: "networkidle" });
     check(!(await body()).includes("Website Administration") && !(await body()).includes("ERP Management"), "login hides workspace names before authentication");
     await submit("erp@browser.test", PW);
-    await page.getByRole("button", { name: "ERP Management" }).click();
     await page.waitForURL("**/erp", { timeout: 5000 });
     await page.locator(".erp-layout").waitFor({ timeout: 5000 });
     check((await page.locator(".erp-layout").count()) > 0, "ERP login -> /erp dashboard");
@@ -94,7 +93,6 @@ async function run() {
     // ERP logout must not clear website (re-login website after ERP logout)
     await page.goto(base + "/login", { waitUntil: "networkidle" });
     await submit("erp@browser.test", PW);
-    await page.getByRole("button", { name: "ERP Management" }).click();
     await page.waitForURL("**/erp", { timeout: 5000 });
     // logout ERP
     await page.locator(".profile-button").click();
@@ -116,7 +114,6 @@ async function run() {
     // ERP modules load with real data / layout and no runtime errors (logged in as ERP super_admin)
     await page.goto(base + "/login", { waitUntil: "networkidle" });
     await submit("erp@browser.test", PW);
-    await page.getByRole("button", { name: "ERP Management" }).click();
     await page.waitForURL("**/erp", { timeout: 5000 });
     for (const route of ["/projects", "/outlets", "/recce", "/employees", "/inventory", "/invoices", "/payroll", "/reports"]) {
       await page.goto(base + route, { waitUntil: "networkidle" });
@@ -170,11 +167,7 @@ async function run() {
     ]) {
       const old = await page.evaluate(k => localStorage.getItem(k), key);
       const response = await context.request.post(base + "/api/auth/login", { data: { email, password: PW } });
-      const login = await response.json();
-      const sessionResponse = login.selectionRequired
-        ? await context.request.post(base + "/api/auth/select-workspace", { data: { challenge: login.challenge, workspace: website ? "website" : "erp" } })
-        : response;
-      const { token } = await sessionResponse.json();
+      const { token } = await response.json();
       let intercepted = false;
       const stale = async route => {
         if (route.request().headers().authorization !== "Bearer " + old) return route.continue();

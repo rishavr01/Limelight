@@ -42,16 +42,15 @@ exports.protect = async (req, res, next) => {
       return res.status(401).json({ success: false, message: "Password changed; please sign in again" });
     }
 
+    // Bind every session to the user's current role. This invalidates legacy
+    // cross-workspace tokens and prevents changing the portal claim in a token.
+    const authorizedPortal = user.role === "website_admin" ? "website" :
+      ["super_admin", "office_admin", "godown_admin", "employee"].includes(user.role) ? "erp" : null;
+    if (!authorizedPortal || decoded.portal !== authorizedPortal) return res.sendStatus(403);
+
     const isSiteRoute = req.originalUrl.startsWith("/api/site");
     const isAuthRoute = req.originalUrl.startsWith("/api/auth");
-    if (!isSiteRoute && !isAuthRoute && decoded.portal === "website") {
-      return res.status(403).json({
-        success: false,
-        message: "Use the correct sign-in portal"
-      });
-    }
-
-    if((decoded.portal === "website" || user.role==="website_admin") && !isSiteRoute && !(isAuthRoute&&["/me","/change-password"].includes(req.path)))return res.sendStatus(403)
+    if (authorizedPortal === "website" && !isSiteRoute && !(isAuthRoute && ["/me", "/change-password"].includes(req.path))) return res.sendStatus(403);
     req.portal = decoded.portal;
     req.user = user;
 

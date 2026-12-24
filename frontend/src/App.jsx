@@ -62,7 +62,7 @@ function ProtectedRoute() {
     return <LoadingScreen />;
   }
 
-  if (!user) {
+  if (!user || !["super_admin", "office_admin", "godown_admin", "employee"].includes(user.role)) {
     return <Navigate to="/login" replace />;
   }
 
@@ -126,7 +126,7 @@ export default function App() {
       <Route
         path="/store-admin"
         element={
-          ["super_admin", "website_admin"].includes(websiteUser?.role) ? (
+          websiteUser?.role === "website_admin" ? (
             <Admin />
           ) : (
             <Navigate to="/login?portal=website" replace />

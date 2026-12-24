@@ -1,13 +1,14 @@
 // Regression tests for environment-based administrator lifecycle:
 // - initialization, idempotency (no duplicates), password rotation
 // - website permission repair on EXISTING accounts (including rotation in the same startup)
-// - dashboard stats 200 for ERP token, cross-portal 403, unified login portal selection
+// - dashboard stats 200 for ERP token, cross-portal 403, role-bound login
 const assert = require("node:assert/strict");
 process.env.JWT_SECRET = "verify-secret";
 const { MongoMemoryServer } = require("mongodb-memory-server-core");
 const m = require("mongoose");
 const { initializeEnvironmentAdmins } = require("../utils/initAdmins");
 const User = require("../models/User");
+const jwt = require("jsonwebtoken");
 
 const ALL_PERMISSIONS = ["content", "publish", "media", "enquiries"].sort();
 
@@ -28,14 +29,11 @@ async function run() {
     const text = await res.text();
     return { status: res.status, json: text.startsWith("{") ? JSON.parse(text) : text };
   }
-  const login = async (email, password, website) => {
+  const login = async (email, password) => {
     const { status, json } = await call("auth/login", null, { email, password });
-    assert.equal(status, 200, `login ${email} website=${website}`);
-    if (json.token) return { token: json.token, portal: json.portal };
-    assert.equal(json.selectionRequired, true);
-    const selected = await call("auth/select-workspace", null, { challenge: json.challenge, workspace: website ? "website" : "erp" });
-    assert.equal(selected.status, 200);
-    return { token: selected.json.token, portal: selected.json.portal };
+    assert.equal(status, 200, `login ${email}`);
+    assert.ok(json.token, "login returns a session without workspace selection");
+    return { token: json.token, portal: json.portal };
   };
 
   try {
@@ -74,13 +72,17 @@ async function run() {
     assert.equal(adminCount, 2, "no duplicate admins");
 
     // --- API: dashboard stats 200 for ERP token; cross-portal blocked ---
-    const erpSession = await login("erp@legacy.test", "ErpPass12345!", false);
-    const webSession = await login("web@legacy.test", "NewPass12345!", true);
+    const erpSession = await login("erp@legacy.test", "ErpPass12345!");
+    const webSession = await login("web@legacy.test", "NewPass12345!");
     const erpToken = erpSession.token, webToken = webSession.token;
     assert.equal(erpSession.portal, "erp");
     assert.equal(webSession.portal, "website");
     assert.equal((await call("records/dashboard/stats", erpToken)).status, 200, "dashboard stats ERP 200");
     assert.equal((await call("records/dashboard/stats", webToken)).status, 403, "website token blocked from ERP route");
+    assert.equal((await call("site/admins", erpToken)).status, 403, "ERP super admin blocked from website administration");
+    const forgedPortal = jwt.sign({ id: String((await User.findOne({ email: "erp@legacy.test" }))._id), issuedMs: Date.now(), portal: "website" }, process.env.JWT_SECRET, { expiresIn: "1h" });
+    assert.equal((await call("site/admins", forgedPortal)).status, 403, "modified portal claim denied");
+    assert.equal((await call("records/dashboard/stats", forgedPortal)).status, 403, "modified portal claim denied on ERP API");
     assert.ok((await call("site/enquiries", erpToken)).status === 200, "erp token on shared /site/enquiries allowed");
     assert.equal(
       (await call("auth/login", null, { email: "web@legacy.test", password: "NewPass12345!" })).json.portal,

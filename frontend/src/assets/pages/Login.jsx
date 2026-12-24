@@ -1,7 +1,7 @@
 import api from "../../services/api";
 
 import React, { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Eye, EyeOff, LockKeyhole, Mail, ArrowRight, ShieldCheck } from "lucide-react";
 import { useAuth } from "../../context/session";
 import "./Login.css";
@@ -17,9 +17,6 @@ export default function Login() {
   },[]);
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const preference = searchParams.get("portal") === "website" ? "website" : "";
-  const [pending, setPending] = useState(null);
 
   const [form, setForm] = useState({
     email: "",
@@ -50,8 +47,7 @@ export default function Login() {
 
     try {
       setLoading(true);
-      const result = await login(form.email.trim(), form.password, false, "", preference);
-      if (result.selectionRequired) { setPending(result); return; }
+      const result = await login(form.email.trim(), form.password);
       navigate(result.role === "website_admin" ? "/store-admin" : "/erp", { replace: true });
     } catch (err) {
       setError(
@@ -105,20 +101,6 @@ export default function Login() {
             <h2>Sign in</h2>
             <p>Enter your registered credentials.</p>
           </div>
-          {pending && <div className="login-workspace-switch" aria-label="Choose workspace">
-            {pending.workspaces.map((workspace) => (
-              <button
-                key={workspace}
-                type="button"
-                disabled={loading}
-                className="login-workspace-option"
-                onClick={async () => { try { setLoading(true); await login("", "", workspace === "website", pending.challenge); navigate(workspace === "website" ? "/store-admin" : "/erp", { replace: true }); } catch (err) { setError(err.response?.data?.message || "Please sign in again."); setPending(null); } finally { setLoading(false); } }}
-              >
-                <span className="login-workspace-label">{workspace === "website" ? "Website Administration" : "ERP Management"}</span>
-              </button>
-            ))}
-          </div>}
-
           <form onSubmit={handleSubmit} className="login-form">
             <div className="login-field">
               <label htmlFor="email">Email address</label>
