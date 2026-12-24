@@ -474,14 +474,14 @@ export function Admin() {
   }
   const sections = site.sections,
     active = sections[section];
-  const directMediaKeys=active?["image",...(active.kind==="Hero"?["mobileImage","beforeImage","extraImage","extraImage2","video","model"]: ["Portfolio","Product","Comparison","Gallery","Video","Simulator"].includes(active.kind)?["mobileImage","beforeImage","extraImage","extraImage2","extraVideo","video"]:active.kind==="Materials"?Array.from({length:8},(_,i)=>"sample"+i):["mobileImage","extraImage"])]:[];
+  const directMediaKeys=active?["image","document",...(active.kind==="Hero"?["mobileImage","beforeImage","extraImage","extraImage2","video","model"]: ["Portfolio","Product","Comparison","Gallery","Video","Simulator"].includes(active.kind)?["mobileImage","beforeImage","extraImage","extraImage2","extraVideo","video"]:active.kind==="Materials"?Array.from({length:8},(_,i)=>"sample"+i):["mobileImage","extraImage"])]:[];
   const previewPaths = ["/",...new Set(sections.map(s=>s.page).filter(p=>p?.startsWith("/pages/"))), ...Object.keys(pages), ...site.sections.filter(t=>t.kind==="Services" && !t.disabled).flatMap(t=>t.text.split("\n").filter(Boolean).map(name=>"/services/"+itemSlug({heading:name}))), ...new Set(site.sections.filter(section => ["Product", "Portfolio"].includes(section.kind) && !section.disabled).map(section => `/${section.kind === "Product" ? "services" : "portfolio"}/${itemSlug(section)}`))];
   function update(v) {
     change({ ...site, sections: sections.map((s, i) => (i === section ? v : s)) });
   }
   async function uploadSectionAsset(file,key){
     if(!file||!can("media")){say("Media upload permission is required.");return}
-    const folder=active?.kind==="Portfolio"?"Portfolio":active?.kind==="Product"||active?.kind==="Services"?"Services":active?.kind==="Workshop"||active?.kind==="Machinery"?"Workshop":key==="model"?"Models":key.toLowerCase().includes("video")||key==="video"?"Videos":"Homepage";
+    const folder=key==="document"?"Documents":key==="model"?"Models":/video$/i.test(key)?"Videos":active?.kind==="Portfolio"?"Portfolio":active?.kind==="Product"||active?.kind==="Services"?"Services":active?.kind==="Workshop"||active?.kind==="Machinery"?"Workshop":"Homepage";
     try{
       setDirectUpload(`${file.name} · 0%`);
       const response=await uploadMedia(file,folder,progress=>setDirectUpload(`${file.name} · ${progress}`));
@@ -493,7 +493,7 @@ export function Admin() {
   }
   async function uploadIntroductionAsset(file,key){
     if(!file||!can("media")){say("Media upload permission is required.");return}
-    const folder=key.toLowerCase().includes("video")?"Videos":key==="introModel"?"Models":"Homepage";
+    const folder=/video$/i.test(key)?"Videos":key==="introModel"?"Models":"Homepage";
     try{
       setDirectUpload(`${file.name} · 0%`);
       const response=await uploadMedia(file,folder,progress=>setDirectUpload(`${file.name} · ${progress}`));
@@ -679,9 +679,9 @@ export function Admin() {
               <label><input type="checkbox" checked={site.introEnabled===true} onChange={e=>change({...site,introEnabled:e.target.checked})}/> Enable cinematic homepage introduction</label>
               <label>Introduction mode<select value={site.introMode||"cinematic"} onChange={e=>change({...site,introMode:e.target.value})}><option value="cinematic">Cinematic 3D billboard</option><option value="photo">Animated photograph</option><option value="video">Uploaded video</option></select></label>
               <div className="intro-assets">
-                {[ ["introLogo","Introduction logo","image/png,image/jpeg,image/webp"], ["introPhoto","Introduction photograph","image/png,image/jpeg,image/webp"], ["introBillboardImage","Billboard advertisement","image/png,image/jpeg,image/webp"], ["introBackgroundImage","Background photograph","image/png,image/jpeg,image/webp"], ["introVideo","Background video","video/mp4,video/webm"], ["introMobileImage","Mobile introduction image","image/png,image/jpeg,image/webp"], ["introModel","3D model (.glb)",".glb,model/gltf-binary"], ["introVideoPoster","Video poster","image/png,image/jpeg,image/webp"] ].map(([key,label,accept])=><div className="intro-asset" key={key} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();uploadIntroductionAsset(e.dataTransfer.files?.[0],key)}}>
+                {[ ["introLogo","Introduction logo","image/png,image/jpeg,image/webp"], ["introPhoto","Introduction photograph","image/png,image/jpeg,image/webp"], ["introBillboardImage","Billboard advertisement","image/png,image/jpeg,image/webp"], ["introBackgroundImage","Background photograph","image/png,image/jpeg,image/webp"], ["introVideo","Background video","video/mp4"], ["introMobileImage","Mobile introduction image","image/png,image/jpeg,image/webp"], ["introModel","3D model (.glb)",".glb,model/gltf-binary"], ["introVideoPoster","Video poster","image/png,image/jpeg,image/webp"] ].map(([key,label,accept])=><div className="intro-asset" key={key} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();uploadIntroductionAsset(e.dataTransfer.files?.[0],key)}}>
                   <strong>{label}</strong>
-                  {site[key] && (key.toLowerCase().includes("video") ? <video src={site[key]} poster={site.introVideoPoster||undefined} controls preload="metadata"/> : key==="introModel" ? <p>GLB model attached</p> : <img src={site[key]} alt={label+" preview"}/>)}
+                  {site[key] && (/video$/i.test(key) ? <video src={site[key]} poster={site.introVideoPoster||undefined} controls preload="metadata"/> : key==="introModel" ? <p>GLB model attached</p> : <img src={site[key]} alt={label+" preview"}/>)}
                   <label>Upload or drop to replace<input aria-label={`Upload ${label}`} type="file" accept={accept} disabled={!can("media")} onChange={e=>{const file=e.target.files?.[0];e.target.value="";uploadIntroductionAsset(file,key)}}/></label>
                   <button type="button" onClick={()=>{setBrandTarget(key);show("Media")}}>Choose existing from Media Library</button>
                   {site[key]&&<button type="button" onClick={()=>change({...site,[key]:""})}>Remove {label.toLowerCase()}</button>}
@@ -692,7 +692,7 @@ export function Admin() {
               <button type="button" onClick={()=>change({...site,introPreview:!site.introPreview})}>{site.introPreview?"Hide live introduction preview":"Preview introduction"}</button>
               {site.introPreview&&<div className="intro-preview-wrap"><Introduction key={site.introMode} site={{...site,introEnabled:true}} preview /></div>}
               <button type="button" onClick={()=>change({...site,introEnabled:false,introMode:"cinematic",introDuration:3200,introZoom:104,introOverlay:0,introLogoWidth:260,introPositionX:"center",introPositionY:"center",introBackground:"#FAFAF8",introText:"",introPreview:false})}>Reset introduction settings</button>
-              <small>Upload controls retain the existing Cloudinary path and add successful uploads to Media Library. Introduction appears once per tab, never blocks site readiness and can be skipped.</small>
+              <small>Successful uploads appear in the Media Library. Introduction appears once per tab, never blocks site readiness and can be skipped.</small>
             </fieldset>
             <fieldset className="theme-studio">
               <legend>Global Theme Studio</legend>
@@ -1013,12 +1013,12 @@ export function Admin() {
                 <details className="section-media" open>
                   <summary>Direct section media</summary>
                   {directMediaKeys.map(key=>{
-                    const source=active[key], isVideo=key.toLowerCase().includes("video")||key==="video", isModel=key==="model";
+                    const source=active[key], isVideo=/video$/i.test(key), isPdf=key==="document", isModel=key==="model";
                     const target=key==="image"?"section":key;
                     return <div className="section-media-slot" key={key} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();uploadSectionAsset(e.dataTransfer.files?.[0],key)}}>
                       <strong>{key}</strong>
-                      {source && (isVideo?<video controls preload="metadata" src={source}/> : isModel?<p>GLB model selected</p> : <img src={source} alt={key==="image"?active.alt||active.heading||"Section image":active[`${key}Alt`]||active.alt||"Section image"}/>) }
-                      <label>Upload or drop to replace<input aria-label={`Upload ${key}`} type="file" accept={isModel?".glb,model/gltf-binary":isVideo?"video/mp4":"image/png,image/jpeg,image/webp"} disabled={!can("media")} onChange={e=>{const file=e.target.files?.[0];e.target.value="";uploadSectionAsset(file,key)}}/></label>
+                      {source && (isPdf?<a href={source} target="_blank" rel="noreferrer">View PDF</a>:isVideo?<video controls preload="metadata" src={source}/> : isModel?<p>GLB model selected</p> : <img src={source} alt={key==="image"?active.alt||active.heading||"Section image":active[`${key}Alt`]||active.alt||"Section image"}/>) }
+                      <label>Upload or drop to replace<input aria-label={`Upload ${key}`} type="file" accept={isPdf?"application/pdf":isModel?".glb,model/gltf-binary":isVideo?"video/mp4":"image/png,image/jpeg,image/webp"} disabled={!can("media")} onChange={e=>{const file=e.target.files?.[0];e.target.value="";uploadSectionAsset(file,key)}}/></label>
                       <button type="button" onClick={()=>{setBrandTarget(target);show("Media")}}>Choose from Media Library</button>
                       {source && <button type="button" onClick={()=>update({...active,[key]:""})}>Remove {key}</button>}
                     </div>

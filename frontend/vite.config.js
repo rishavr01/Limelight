@@ -7,6 +7,7 @@ import { defineConfig } from "vite";
 // https://vite.dev/config/
 export default defineConfig({
   server: {
+    proxy: { "/api/media/": "http://localhost:5000" },
     fs: {
       allow: [
         new URL(".", import.meta.url).pathname,

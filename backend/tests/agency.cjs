@@ -6,11 +6,17 @@ const { MongoMemoryServer } = require("mongodb-memory-server-core");
 const User = require("../models/User");
 let db, server, browser;
 async function test() {
+  process.env.MEDIA_STORAGE = "cloudinary";
   process.env.SERVE_FRONTEND = process.env.TEST_BROWSER ? "true" : "false";
   process.env.JWT_SECRET = randomUUID();
   for (const k of Object.keys(process.env)) if (k.startsWith("CLOUDINARY")) delete process.env[k];
   db = await MongoMemoryServer.create();
   await m.connect(db.getUri());
+  const signed = [];
+  require("@aws-sdk/s3-request-presigner").getSignedUrl = async (_,command) => {
+    signed.push(command.input.Key);
+    return "https://signed.invalid/attachment";
+  };
   const { app, server: actual } = require("../server");
   server = actual.listen(0, "127.0.0.1");
   await require("events").once(server, "listening");
@@ -155,7 +161,26 @@ async function test() {
   assert.deepEqual(removed, [unused.publicId]);
   const first = await upload(),
     second = await upload();
+  const { S3Client } = require("@aws-sdk/client-s3");
+  const commands = [];
+  S3Client.prototype.send = async command => {
+    if (command.constructor.name === "GetObjectCommand") {
+      const file = commands.find(c => c.input.Key === command.input.Key)?.input.Body;
+      assert(file);
+      return {Body:require("stream").Readable.from([file]), ContentLength:file.length};
+    }
+    commands.push(command);
+    return {};
+  };
+  process.env.MEDIA_STORAGE = "s3";
+  process.env.S3_BUCKET = "isolated-test";
+  const temp = await upload();
   const comparison = await upload();
+  assert.match(comparison.url, /^\/api\/media\//);
+  process.env.MEDIA_STORAGE = "cloudinary";
+  await call("site/media/" + temp._id, web, {archived:true}, "PUT");
+  assert.equal(commands[2].constructor.name,"DeleteObjectCommand");
+  assert.equal("s3:"+commands[2].input.Key,temp.publicId);
   const content = {
     navigation: "",
     name: "Test",
@@ -171,6 +196,7 @@ async function test() {
   assert.deepEqual((await call("site")).sections,[]);
   await call("site/versions", web, { published: true, content });
   await call("site/media/" + comparison._id, web, { archived: true }, "PUT", 400);
+  assert.equal(commands.length,3);
   assert.equal((await call("site")).sections[0].image, second.url);
   await call("site/versions", web, { baseVersion: "initial", published: true, content }, "POST", 409);
   await call("site/media/" + first._id, web, { archived: true }, "PUT", 400);
@@ -457,6 +483,8 @@ async function test() {
     assert.equal((await fetch(base+"/api/unknown")).status,404);
     assert.equal((await fetch(base+"/assets/unknown.js")).status,404);
     assert.equal((await call("health")).database,"connected");
+    await page.goto(base + comparison.url);
+    assert.equal(await page.locator("img").evaluate(img=>img.naturalWidth),1);
     const go = (p) => page.goto(base + p);
     const publicPage = await call("site");
     await m.model("SiteVersion").updateMany({}, { published: false });
@@ -502,8 +530,8 @@ async function test() {
     await page.locator(".city[data-quality=static]").waitFor();
     assert.equal(await page.locator(".city .camera").evaluate(el=>getComputedStyle(el).animationName),"none");
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.locator(".slide-picker button").nth(2).click();
-    await page.locator(".city .art").getByText("Signage Solutions", { exact: true }).waitFor();
+    // City rotates creatives automatically. Wait for the third slide.
+    await page.locator(".city .art").getByText("Signage Solutions", { exact: true }).waitFor({timeout:40000});
     await page.setViewportSize({ width: 1200, height: 760 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.setViewportSize({ width: 390, height: 844 });
@@ -573,6 +601,7 @@ async function test() {
     await page.getByText("Add edited text", { exact: false }).click();
     await page.getByText("Publish", { exact: true }).click();
     await page.locator("strong[role=status]").filter({hasText:/^Published$/}).waitFor();
+    await page.waitForLoadState("networkidle"); // Let the post-publish overview refresh finish before leaving.
     assert.equal((await call("site")).sections[0].heading, "Live heading");
     assert.equal((await call("site")).logoWidth, "220");
     assert.equal((await call("site")).logoAnimation, "pulse");
@@ -590,6 +619,7 @@ async function test() {
     assert(!(await call("site")).sections.some(s => s.kind === "Product"));
     await button("Publish").click();
     await page.locator("strong[role=status]").filter({hasText:/^Published$/}).waitFor();
+    await page.waitForLoadState("networkidle"); // Let the post-publish overview refresh finish before leaving.
     await go("/services");
     await button("Displays").click();
     await page.getByText("View service details ↗", { exact: true }).click();
@@ -601,8 +631,26 @@ async function test() {
     await page.getByRole("button", { name: "Restore in editor" }).nth(2).click();
     await button("Publish").click();
     await page.locator("strong[role=status]").filter({hasText:/^Published$/}).waitFor();
+    await page.waitForLoadState("networkidle"); // Let the post-publish overview refresh finish before leaving.
     assert(!(await call("site")).sections.some(s => s.kind === "Product"));
     console.log("Product draft, category, publishing, quote and restoration OK");
+    await go("/store-admin");
+    process.env.MEDIA_STORAGE = "s3";
+    const slot = page.locator(".section-media-slot").filter({has:page.getByLabel("Upload image",{exact:true})});
+    await slot.locator("input[type=file]").setInputFiles({
+      name:"section-check.png", mimeType:"image/png", buffer:commands[0].input.Body
+    });
+    const preview = slot.locator('img[src^="/api/media/"]');
+    await preview.waitFor();
+    const src = await preview.getAttribute("src");
+    await preview.evaluate(img=>img.decode());
+    await slot.getByRole("button",{name:"Choose from Media Library"}).click();
+    await page.getByRole("heading",{name:"Public media"}).waitFor();
+    const libraryImage = page.locator('article img[src="'+src+'"]').first();
+    await libraryImage.scrollIntoViewIfNeeded();
+    await libraryImage.evaluate(img=>img.decode());
+    console.log("S3 direct section preview and Media Library image decoded OK");
+    process.env.MEDIA_STORAGE = "cloudinary";
     await page.evaluate(() => localStorage.clear());
     await go("/login");
     await page.fill("input[name=email]", "super_admin@test.invalid");
@@ -706,7 +754,7 @@ async function test() {
       "Mobile home, portals, slide import, publish, ERP login, Recce refresh and print PDF, project modal, console OK",
     );
   }
-  app.locals.privateAttachment=async()=>({public_id:"private/test.pdf"});
+  process.env.MEDIA_STORAGE="s3";
   for(const valid of [false,true]){
     const payload=new FormData();
     for(const [k,v] of Object.entries({customer:"Attachment",mobile:"1234567890",service:"Print",material:"Flex"}))payload.set(k,v);
@@ -718,7 +766,32 @@ async function test() {
   assert.equal(attachments.length,1);
   assert.equal(attachments[0].material,"Flex");
   assert.equal(attachments[0].attachmentKind,"pdf");
-  console.log("PDF signature, private storage stub and material persistence OK");
+  assert.match(attachments[0].image,/^s3:limelight\/enquiries\//);
+  await call("site/enquiries", web, null, "GET", 403);
+  assert.equal(signed.length,0);
+  const attachmentRows = await call("site/enquiries",admin);
+  assert.equal(attachmentRows.find(row=>row.customer==="Attachment").image,"https://signed.invalid/attachment");
+  assert.deepEqual(signed,[attachments[0].image.slice(3)]);
+  const workPath="work-images/"+converted.order;
+  for(const [path,key] of [[workPath,"images"],["field/"+outletA+"/photos","file"]]){
+    const body=new FormData();
+    body.append(key,new Blob([commands[0].input.Body],{type:"image/png"}),"test.png");
+    if(key==="images")body.set("category","before");
+    const response=await fetch(base+"/api/"+path,{method:"POST",headers:{Authorization:"Bearer "+admin},body});
+    assert.equal(response.status,201);
+  }
+  const count=signed.length;
+  await call(workPath,web,null,"GET",403);
+  await call("field?site="+outletA,web,null,"GET",403);
+  assert.equal(signed.length,count);
+  const workPhoto=(await call(workPath,admin)).data[0];
+  assert.equal(workPhoto.url,"https://signed.invalid/attachment");
+  assert.match((await m.model("WorkImage").findById(workPhoto._id)).url,/^s3:limelight\/work-orders\//);
+  assert.equal((await call("field?site="+outletA,admin)).sites[0].photos[0],"https://signed.invalid/attachment");
+  assert.match(signed.at(-1),/^limelight\/recce\//);
+  await call(workPath+"/"+workPhoto._id,admin,null,"DELETE");
+  assert.equal(commands.at(-1).constructor.name,"DeleteObjectCommand");
+  console.log("S3 enquiry, Recce and work image authorization, persistence and deletion OK");
 }
 test()
   .catch((e) => {

@@ -10,6 +10,7 @@ const User = require("./models/User");
 const { initializeEnvironmentAdmins } = require("./utils/initAdmins");
 
 const app = express();
+if (process.env.TRUST_LOOPBACK_PROXY === "true") app.set("trust proxy", "loopback");
 const server = http.createServer(app);
 
 const io = new Server(server, {
@@ -38,6 +39,7 @@ if (require.main === module && !serveFrontend)
     });
   });
 
+app.get("/api/media/:name", require("./utils/storage").serve);
 app.get("/api/health", (req, res) => {
   res.json({
     success: true,

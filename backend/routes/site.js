@@ -35,6 +35,8 @@ const fields =
   );
 const {pages:seoPages,visibleSite}=require("../utils/publicSite");
 const design = require("../utils/design.json");
+const storage = require("../utils/storage");
+const introMedia = ["introLogo","introPhoto","introBillboardImage","introBackgroundImage","introVideo","introMobileImage","introModel","introVideoPoster"];
 const additionalMedia = [...Array.from({length:8},(_,i)=>"sample"+i),"model","mobileImage","beforeImage","extraImage","extraImage2","extraVideo"];
 const seoFields = ["Title", "Description", "OgTitle", "OgDescription", "Canonical", "Image", "NoIndex", "Published"];
 const Lead = model("WebsiteEnquiry", {
@@ -149,7 +151,7 @@ router.get(
       .sort("-createdAt")
       .select(isERP(req) ? "" : "-estimates -notes -assigned -project -order -client -followUp -recceDate")
       .lean();
-    res.json(rows.map((r) => ({ ...r, image: r.image && privateUrl(r.image,r.attachmentKind) })));
+    res.json(await Promise.all(rows.map(async r => ({ ...r, image: r.image && await privateUrl(r.image,r.attachmentKind,"enquiries") }))));
   }),
 );
 router.put(
@@ -496,14 +498,14 @@ router.post(
           ["string", "boolean", "number"].includes(typeof value) && String(value).length <= 16000,
           "Invalid content",
         );
-        if ([...additionalMedia, "image", "logo", "loginLogo", "mobileLogo", "heroLogo", "footerLogo", "favicon", "video", "document"].includes(key) && value)
+        if ([...introMedia, ...additionalMedia, "image", "logo", "loginLogo", "mobileLogo", "heroLogo", "footerLogo", "favicon", "video", "document"].includes(key) && value)
           check(
-            (/^https:\/\/res\.cloudinary\.com\//.test(value) ||
+            (storage.websiteUrl(value) || /^https:\/\/res\.cloudinary\.com\//.test(value) ||
               (req.app.locals.previewAsset && /^\/preview-assets\//.test(value))) &&
               (await Media.exists({
                 url: value,
                 archived: { $ne: true },
-                kind: key==="model"?"model":key==="extraVideo" ? "video" : ["video", "document"].includes(key) ? key : "image",
+                kind: ["model","introModel"].includes(key)?"model":["extraVideo","introVideo"].includes(key) ? "video" : ["video", "document"].includes(key) ? key : "image",
               })),
             "Choose library media",
           );
@@ -571,7 +573,7 @@ router.put(
     if (archived)
       check(
         !(await Page.exists({
-          $or: [...additionalMedia.map(key=>"sections."+key), "logo", "loginLogo", "mobileLogo", "heroLogo", "footerLogo", "favicon", "sections.image", "sections.video", "sections.document", ...Object.keys(seoPages).map((page) => `seo${page[0].toUpperCase()}${page.slice(1)}Image`)].map((k) => ({
+          $or: [...introMedia, ...additionalMedia.map(key=>"sections."+key), "logo", "loginLogo", "mobileLogo", "heroLogo", "footerLogo", "favicon", "sections.image", "sections.video", "sections.document", ...Object.keys(seoPages).map((page) => `seo${page[0].toUpperCase()}${page.slice(1)}Image`)].map((k) => ({
             ["content." + k]: media.url,
           })),
         })),
@@ -579,6 +581,7 @@ router.put(
       );
     if (archived && !media.archived) {
       if (req.app.locals.removePreviewAsset) await req.app.locals.removePreviewAsset(media.publicId);
+      else if (storage.isS3(media.publicId)) await storage.remove(media.publicId,"website");
       else {
         const result = await require("cloudinary").v2.uploader.destroy(media.publicId, {
           resource_type:media.kind==="model"?"raw":media.kind === "video" ? "video" : "image",

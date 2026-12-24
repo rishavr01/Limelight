@@ -40,7 +40,9 @@ function metadata(html,path,site){
   const title=item?.metaTitle|| (detail&&item?.heading?item.heading+" · "+site.name:field("Title")||item?.heading||site.title||site.name);
   const description=item?.metaDescription||field("Description")||item?.text||site.description;
   const canonical=(!detail&&field("Canonical"))||(site.seoSiteUrl&&site.seoSiteUrl.replace(/\/$/,"")+path);
-  const image=item?.image||field("Image");
+  const source=item?.image||field("Image");
+  const origin=site.seoSiteUrl||process.env.PUBLIC_SITE_URL||process.env.CLIENT_URL;
+  const image=origin && source?.startsWith("/api/media/") ? origin.replace(/\/$/,"")+source : source;
   const tags=[["description",description],["og:title",detail?title:field("OgTitle")||title],["og:description",detail?description:field("OgDescription")||description],["og:image",image],["og:url",canonical],["robots",field("NoIndex")?"noindex,nofollow":"index,follow"]];
   const head=tags.filter(([,v])=>v).map(([k,v])=>'<meta '+(k.startsWith("og:")?"property":"name")+'="'+k+'" content="'+escape(v)+'">').join("")+
     (canonical?'<link rel="canonical" href="'+escape(canonical)+'">':"");

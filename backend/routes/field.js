@@ -67,7 +67,7 @@ router.get(
             .lean();
     for (const s of sites) {
       s.total = area(s.measurements || []);
-      s.photos = s.photos?.map(privateUrl);
+      if (s.photos) s.photos = await Promise.all(s.photos.map(id => privateUrl(id, "image", "recce")));
       s.orders = orders.filter((o) => o.outlet?.equals(s._id) || o._id.equals(s.workOrder));
     }
     if (req.user.role === "employee") for (const s of sites) delete s.workOrder;
