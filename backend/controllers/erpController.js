@@ -349,7 +349,7 @@ exports.checkOut = async (req, res, next) => {
   try {
     if (req.user.role !== "employee") return res.status(403).json({ success: false, message: "Checkout is available to employees only" });
     const checkOutAt = new Date();
-    const record = await Attendance.findOneAndUpdate({ _id: req.params.recordId, employee: id(req.user), checkOut: null, checkIn: { $ne: null } }, { $set: { checkOut: checkOutAt } }, { new: true });
+    const record = await Attendance.findOneAndUpdate({ _id: req.params.recordId, employee: id(req.user), checkOut: null, checkIn: { $ne: null } }, { $set: { checkOut: checkOutAt } }, { returnDocument: "after" });
     if (!record) {
       const existing = await Attendance.findOne({ _id: req.params.recordId, employee: id(req.user) });
       if (!existing) return res.status(404).json({ success: false, message: "Attendance record not found" });
@@ -368,7 +368,7 @@ exports.createPayment = async (req, res, next) => {
     const { invoice: invoiceId, amount, method, date, referenceNumber, note } = req.body;
     const value = Number(amount);
     if (!invoiceId || !Number.isFinite(value) || value <= 0 || !["cash", "upi", "bank", "other"].includes(method)) return res.status(400).json({ success: false, message: "Invoice, positive amount and valid payment method are required" });
-    const invoice = await Invoice.findOneAndUpdate({ _id: invoiceId, outstandingAmount: { $gte: value }, status: { $nin: ["draft", "cancelled"] } }, { $inc: { paidAmount: value, outstandingAmount: -value } }, { new: true });
+    const invoice = await Invoice.findOneAndUpdate({ _id: invoiceId, outstandingAmount: { $gte: value }, status: { $nin: ["draft", "cancelled"] } }, { $inc: { paidAmount: value, outstandingAmount: -value } }, { returnDocument: "after" });
     if (!invoice) return res.status(409).json({ success: false, message: "Invoice not found or payment exceeds its outstanding balance" });
     const previousStatus = invoice.paidAmount - value <= 0 ? "unpaid" : "partially_paid";
     invoice.status = invoice.outstandingAmount <= 0 ? "paid" : "partially_paid";
@@ -394,7 +394,7 @@ exports.createPayment = async (req, res, next) => {
 exports.releaseInvoice = async (req, res, next) => {
   try {
     if (!can("invoices", req.user.role, "write")) return res.status(403).json({ success: false, message: "You do not have permission to release invoices" });
-    const invoice = await Invoice.findOneAndUpdate({ _id: req.params.recordId, status: "draft" }, { $set: { status: "unpaid" } }, { new: true });
+    const invoice = await Invoice.findOneAndUpdate({ _id: req.params.recordId, status: "draft" }, { $set: { status: "unpaid" } }, { returnDocument: "after" });
     if (!invoice) {
       if (!await Invoice.exists({ _id: req.params.recordId })) return res.status(404).json({ success: false, message: "Invoice not found" });
       return res.status(409).json({ success: false, message: "Only draft invoices can be released" });
@@ -411,7 +411,7 @@ exports.releaseInvoice = async (req, res, next) => {
 exports.placePurchase = async (req, res, next) => {
   try {
     if (!can("purchases", req.user.role, "write")) return res.status(403).json({ success: false, message: "You do not have permission to place purchase orders" });
-    const purchase = await Purchase.findOneAndUpdate({ _id: req.params.recordId, status: "draft" }, { $set: { status: "ordered" } }, { new: true });
+    const purchase = await Purchase.findOneAndUpdate({ _id: req.params.recordId, status: "draft" }, { $set: { status: "ordered" } }, { returnDocument: "after" });
     if (!purchase) {
       if (!await Purchase.exists({ _id: req.params.recordId })) return res.status(404).json({ success: false, message: "Purchase order not found" });
       return res.status(409).json({ success: false, message: "Only draft purchase orders can be placed" });
@@ -424,7 +424,7 @@ exports.placePurchase = async (req, res, next) => {
 exports.receivePurchase = async (req, res, next) => {
   try {
     if (!can("purchases", req.user.role, "write")) return res.status(403).json({ success: false, message: "You do not have permission to receive purchase orders" });
-    const purchase = await Purchase.findOneAndUpdate({ _id: req.params.recordId, status: "ordered" }, { $set: { status: "received", receivedAt: new Date() } }, { new: true });
+    const purchase = await Purchase.findOneAndUpdate({ _id: req.params.recordId, status: "ordered" }, { $set: { status: "received", receivedAt: new Date() } }, { returnDocument: "after" });
     if (!purchase) {
       if (!await Purchase.exists({ _id: req.params.recordId })) return res.status(404).json({ success: false, message: "Purchase order not found" });
       return res.status(409).json({ success: false, message: "Only ordered purchases can be received" });
@@ -433,7 +433,7 @@ exports.receivePurchase = async (req, res, next) => {
     const movements = [];
     try {
       for (const line of purchase.items) {
-        const item = await InventoryItem.findOneAndUpdate({ _id: line.item, status: "active" }, { $inc: { quantity: line.quantity } }, { new: true, runValidators: true });
+        const item = await InventoryItem.findOneAndUpdate({ _id: line.item, status: "active" }, { $inc: { quantity: line.quantity } }, { returnDocument: "after", runValidators: true });
         if (!item) throw new Error("An inventory item on this purchase is no longer active");
         adjusted.push({ item: item._id, quantity: line.quantity });
         const movement = await StockTransaction.create({ item: item._id, kind: "inward", quantity: line.quantity, purchase: purchase._id, note: `Received ${purchase.purchaseNumber}`, createdBy: id(req.user) });
@@ -453,7 +453,7 @@ exports.receivePurchase = async (req, res, next) => {
 exports.approveSalary = async (req, res, next) => {
   try {
     if (!can("payroll", req.user.role, "write")) return res.status(403).json({ success: false, message: "You do not have permission to approve payroll" });
-    const record = await SalaryRecord.findOneAndUpdate({ _id: req.params.recordId, status: "draft" }, { $set: { status: "approved" } }, { new: true });
+    const record = await SalaryRecord.findOneAndUpdate({ _id: req.params.recordId, status: "draft" }, { $set: { status: "approved" } }, { returnDocument: "after" });
     if (!record) {
       if (!await SalaryRecord.exists({ _id: req.params.recordId })) return res.status(404).json({ success: false, message: "Salary record not found" });
       return res.status(409).json({ success: false, message: "Only draft salary records can be approved" });
@@ -469,7 +469,7 @@ exports.paySalary = async (req, res, next) => {
     const method = req.body.method;
     if (!["cash", "upi", "bank", "other"].includes(method)) return res.status(400).json({ success: false, message: "Choose a valid payment method" });
     const paymentDate = req.body.date ? new Date(req.body.date) : new Date();
-    const record = await SalaryRecord.findOneAndUpdate({ _id: req.params.recordId, status: "approved" }, { $set: { status: "paid", paymentMethod: method, paymentDate } }, { new: true });
+    const record = await SalaryRecord.findOneAndUpdate({ _id: req.params.recordId, status: "approved" }, { $set: { status: "paid", paymentMethod: method, paymentDate } }, { returnDocument: "after" });
     if (!record) {
       if (!await SalaryRecord.exists({ _id: req.params.recordId })) return res.status(404).json({ success: false, message: "Salary record not found" });
       return res.status(409).json({ success: false, message: "Approve this salary record before payment, or it has already been paid" });
@@ -497,7 +497,7 @@ exports.reviewLeave = async (req, res, next) => {
     if (!request) return res.status(404).json({ success: false, message: "Leave request not found" });
     if (req.user.role === "office_admin" && !await User.exists({ _id: request.employee, assignedAdmin: id(req.user) })) return res.status(403).json({ success: false, message: "This employee is outside your assigned scope" });
     if (request.status !== "pending") return res.status(409).json({ success: false, message: "This request has already been reviewed" });
-    const updated = await LeaveRequest.findOneAndUpdate({ _id: request._id, status: "pending" }, { $set: { status, reviewNote, reviewedBy: id(req.user) } }, { new: true });
+    const updated = await LeaveRequest.findOneAndUpdate({ _id: request._id, status: "pending" }, { $set: { status, reviewNote, reviewedBy: id(req.user) } }, { returnDocument: "after" });
     if (!updated) return res.status(409).json({ success: false, message: "This request has already been reviewed" });
     await audit(req, `LEAVE_${status.toUpperCase()}`, "leave-requests", updated._id, reviewNote || `Request ${status}`);
     await notifyUsers([updated.employee], { title: `Leave ${status}`, message: `Your leave request was ${status}`, type: "leave", link: "/leave", io: req.app.get("io") });
@@ -533,7 +533,7 @@ exports.createStockMovement = async (req, res, next) => {
     const delta = kind === "inward" || kind === "return" || (kind === "adjustment" && req.body.adjustmentDirection === "inward") ? amount : -amount;
     const query = { _id: itemId };
     if (delta < 0) query.quantity = { $gte: amount };
-    const item = await InventoryItem.findOneAndUpdate(query, { $inc: { quantity: delta } }, { new: true, runValidators: true });
+    const item = await InventoryItem.findOneAndUpdate(query, { $inc: { quantity: delta } }, { returnDocument: "after", runValidators: true });
     if (!item) return res.status(409).json({ success: false, message: "Inventory item not found or stock would become negative" });
     let movement;
     try {

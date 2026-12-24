@@ -136,7 +136,7 @@ router.post("/releases/:id",run(async(req,res)=>{
     typeof text==="string" && text.trim() && text.length<=2000,"Approve a title and description");
   check(m.isObjectIdOrHexString(req.params.id) && await Project.exists({_id:req.params.id}),"Unknown project");
   const release=await Release.findOneAndUpdate({project:req.params.id},
-    {$set:{heading:heading.trim(),text:text.trim(),approvedBy:req.user._id}},{upsert:true,new:true});
+    {$set:{heading:heading.trim(),text:text.trim(),approvedBy:req.user._id}},{upsert:true,returnDocument: "after"});
   await audit(req,"APPROVE","portfolio",release.id);
   res.sendStatus(201);
 }));
@@ -267,7 +267,7 @@ router.post(
       (await Lead.findOneAndUpdate(
         { _id: req.params.id, status: "Approved", project: null },
         { $set: { project: id(), client: req.body.client || id(), order: id() } },
-        { new: true },
+        { returnDocument: "after" },
       )) || (await Lead.findOne({ _id: req.params.id, status: "Approved", project: { $ne: null } }));
     if (!lead) return res.status(409).json({ message: "Approval required or already converted" });
     const {
