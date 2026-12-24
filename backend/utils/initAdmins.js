@@ -1,13 +1,11 @@
-const User = require("../models/User");
-
 const MIN_PASSWORD_LENGTH = 12;
-const ALL_WEBSITE_PERMISSIONS = ["content", "publish", "media", "enquiries"];
+const User = require("../models/User");
 
 function normalizeEmail(email) {
   return String(email || "").toLowerCase().trim();
 }
 
-async function ensureAdmin({ email, password, role, label, fullWebsitePermissions = false }) {
+async function ensureAdmin({ email, password, role, label }) {
   const normalized = normalizeEmail(email);
   if (!normalized || !password) {
     return { created: false, rotated: false, skipped: "missing environment variable" };
@@ -27,8 +25,7 @@ async function ensureAdmin({ email, password, role, label, fullWebsitePermission
       password,
       role,
       status: "active",
-      isFirstLogin: true,
-      ...(fullWebsitePermissions ? { websitePermissions: [...ALL_WEBSITE_PERMISSIONS] } : {})
+      isFirstLogin: true
     });
     return { created: true, rotated: false, userId: String(user._id), email: normalized };
   }
@@ -44,24 +41,6 @@ async function ensureAdmin({ email, password, role, label, fullWebsitePermission
       rotated = true;
       await user.save();
     }
-
-    // Phase 4/5: the environment-managed Website Administrator must automatically
-    // receive every supported website management permission, idempotently.
-    // Grant even when the password rotated in the same startup.
-    if (fullWebsitePermissions) {
-      const missing = ALL_WEBSITE_PERMISSIONS.filter((p) => !user.websitePermissions?.includes(p));
-      if (missing.length > 0) {
-        user.websitePermissions = ALL_WEBSITE_PERMISSIONS;
-        await user.save();
-        return {
-          created: false,
-          rotated,
-          userId: String(user._id),
-          email: normalized,
-          permissionsGranted: missing
-        };
-      }
-    }
   }
 
   return { created: false, rotated, userId: String(user._id), email: normalized };
@@ -74,16 +53,9 @@ async function initializeEnvironmentAdmins() {
       password: process.env.ERP_ADMIN_PASSWORD,
       role: "super_admin",
       label: "ERP Administrator"
-    }),
-    website: await ensureAdmin({
-      email: process.env.WEBSITE_ADMIN_EMAIL,
-      password: process.env.WEBSITE_ADMIN_PASSWORD,
-      role: "website_admin",
-      label: "Website Administrator",
-      fullWebsitePermissions: true
     })
   };
   return results;
 }
 
-module.exports = { initializeEnvironmentAdmins, ensureAdmin, ALL_WEBSITE_PERMISSIONS };
+module.exports = { initializeEnvironmentAdmins, ensureAdmin };

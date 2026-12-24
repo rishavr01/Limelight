@@ -42,16 +42,12 @@ exports.protect = async (req, res, next) => {
       return res.status(401).json({ success: false, message: "Password changed; please sign in again" });
     }
 
-    // Bind every session to the user's current role. This invalidates legacy
-    // cross-workspace tokens and prevents changing the portal claim in a token.
-    const authorizedPortal = user.role === "website_admin" ? "website" :
-      ["super_admin", "office_admin", "godown_admin", "employee"].includes(user.role) ? "erp" : null;
-    if (!authorizedPortal || decoded.portal !== authorizedPortal) return res.sendStatus(403);
+    // Only ERP roles may hold a session. Website accounts have no ERP access at
+    // all: they are rejected on every non-login endpoint (including /api/site).
+    const isErp = ["super_admin", "office_admin", "godown_admin", "employee"].includes(user.role);
+    if (!isErp || decoded.portal !== "erp") return res.sendStatus(403);
 
-    const isSiteRoute = req.originalUrl.startsWith("/api/site");
-    const isAuthRoute = req.originalUrl.startsWith("/api/auth");
-    if (authorizedPortal === "website" && !isSiteRoute && !(isAuthRoute && ["/me", "/change-password"].includes(req.path))) return res.sendStatus(403);
-    req.portal = decoded.portal;
+    req.portal = "erp";
     req.user = user;
 
     next();

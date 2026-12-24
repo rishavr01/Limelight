@@ -10,22 +10,15 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@hookform/resolvers": "^7.0.10",
     "axios": "^1.22.0",
-    "date-fns": "^4.4.0",
     "fflate": "^0.8.4",
-    "framer-motion": "^14.14.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "lucide-react": "^1.87.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-hook-form": "^7.92.0",
     "react-router-dom": "^7.18.7",
-    "recharts": "^3.11.3",
-    "socket.io-client": "^4.2.0",
-    "three": "https://registry.npmjs.org/three/-/three-0.187.0.tgz",
-    "zod": "^4.6.7"
+    "socket.io-client": "^4.2.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

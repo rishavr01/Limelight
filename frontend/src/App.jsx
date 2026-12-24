@@ -1,12 +1,6 @@
-import React, { Suspense } from "react";
+import React, { Suspense, useEffect } from "react";
 import "./AppLayout.css";
-import "./introduction.css";
-import "./agency.css";
-import { pages } from "./storeContent";
-import { Store } from "./Store";
-const Admin = React.lazy(() => import("./WebsiteAdmin").then(m => ({ default: m.Admin })));
-const Enquiries = React.lazy(() => import("./WebsiteAdmin").then(m => ({ default: m.Enquiries })));
-import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 
 import { useAuth } from "./context/session";
 
@@ -18,6 +12,7 @@ import DashboardLayout from "./layouts/DashboardLayout";
 
 // Role-based dashboards
 const Field = React.lazy(() => import("./Field"));
+const Enquiries = React.lazy(() => import("./pages/Enquiries"));
 const ModulePage = React.lazy(() => import("./pages/shared/ModulePage"));
 const SuperAdminDashboard = React.lazy(() => import("./pages/superadmin/SuperAdminDashboard"));
 const OfficeDashboard = React.lazy(() => import("./pages/office/OfficeDashboard"));
@@ -45,20 +40,29 @@ const Purchases = React.lazy(() => import("./pages/shared/Purchases"));
 // Loading screen
 function LoadingScreen() {
   return (
-    <div className="loading-screen" aria-label="Loading website">
+    <div className="loading-screen" aria-label="Loading ERP">
       <div className="loading-content">
         <div className="loading-architecture" aria-hidden="true"><span/><span/><span/><i/></div>
-        <h2>LIMELIGHT</h2>
+        <h2>LIMELIGHT ERP</h2>
       </div>
     </div>
   );
 }
 
+// Authenticated ERP users hitting / land on /erp; everyone else on /login.
+function RootRedirect() {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return <LoadingScreen />;
+  const target = user ? "/erp" : "/login";
+  return <Navigate to={target} replace state={{ from: location.pathname + location.search }} />;
+}
+
 // Protected route
 function ProtectedRoute() {
-  const { user, loading, websiteLoading } = useAuth();
+  const { user, loading } = useAuth();
 
-  if (loading || websiteLoading) {
+  if (loading) {
     return <LoadingScreen />;
   }
 
@@ -106,38 +110,25 @@ function RoleDashboard() {
 
 // Main application
 export default function App() {
-  const { websiteUser, loading, websiteLoading } = useAuth();
+  const { loading } = useAuth();
 
-  if (loading || websiteLoading) {
+  useEffect(() => {
+    const meta = document.createElement("meta");
+    meta.name = "robots";
+    meta.content = "noindex, nofollow, noarchive";
+    document.head.appendChild(meta);
+    return () => meta.remove();
+  }, []);
+
+  if (loading) {
     return <LoadingScreen />;
   }
 
   return (
     <Suspense fallback={<LoadingScreen />}><Routes>
-      {["/", ...Object.keys(pages),"/pages/:slug"].map((path) => (
-        <Route key={path} path={path} element={<Store />} />
-      ))}
-      <Route path="/services/:slug" element={<Store />} />
-      <Route path="/portfolio/:slug" element={<Store />} />
-      <Route
-        path="/store-admin/login"
-        element={<Navigate to="/login?portal=website" replace />}
-      />
-      <Route
-        path="/store-admin"
-        element={
-          websiteUser?.role === "website_admin" ? (
-            <Admin />
-          ) : (
-            <Navigate to="/login?portal=website" replace />
-          )
-        }
-      />
-
-      <Route
-        path="/login"
-        element={<Login />}
-      />
+      {/* Public root: unauthenticated -> login, authenticated ERP -> erp */}
+      <Route path="/" element={<RootRedirect />} />
+      <Route path="/login" element={<Login />} />
 
       {/* Protected ERP workspace */}
       <Route element={<ProtectedRoute />}>
@@ -167,7 +158,7 @@ export default function App() {
         <Route path="/reports" element={<Reports />} />
 
       </Route>
-      <Route path="*" element={<Store />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes></Suspense>
   );
 }

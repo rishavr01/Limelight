@@ -20,8 +20,7 @@ const navigation = [
       { label: "Work Orders", path: "/work-orders", icon: ClipboardList },
       {label:"Projects",path:"/projects",icon:BriefcaseBusiness,roles:["super_admin","office_admin"]},
       {label:"Recce",path:"/recce",icon:MapPin,roles:["super_admin","office_admin","employee"]},
-      {label:"Website enquiries",path:"/enquiries",icon:FileText,roles:["super_admin","office_admin"]},
-      {label:"Website management",path:"/store-admin",icon:LayoutDashboard,roles:["super_admin"]},
+{label:"Enquiries",path:"/enquiries",icon:FileText,roles:["super_admin","office_admin"]},
       { label: "Clients", path: "/clients", icon: Building2, roles: ["super_admin", "office_admin"] },
       { label: "Locations", path: "/locations", icon: MapPin, roles: ["super_admin", "office_admin"] },
       { label: "Outlets", path: "/outlets", icon: Building2, roles: ["super_admin", "office_admin"] },
@@ -48,7 +47,7 @@ const navigation = [
 
 const pageNames = {
   "/erp": "Overview",
-  "/projects":"Projects", "/enquiries":"Website enquiries", "/recce":"Recce / Site Measurement",
+  "/projects":"Projects", "/enquiries":"Enquiries", "/recce":"Recce / Site Measurement",
   "/employees": "Employees",
   "/attendance": "Attendance",
   "/work-orders": "Work Orders",

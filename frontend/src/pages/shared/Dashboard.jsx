@@ -14,7 +14,7 @@ const dashboardConfig = {
     subtitle: "Complete overview of your business operations.",
     modules: [
       ["Employees", "employees", Users],
-      ["Projects","projects",Building2],["Website enquiries","enquiries",FileText],
+      ["Projects","projects",Building2],["Enquiries","enquiries",FileText],
       ["Clients", "clients", Building2],
       ["Work Orders", "work-orders", ClipboardList],
       ["Inventory", "inventory", Package],
@@ -34,7 +34,7 @@ const dashboardConfig = {
     subtitle: "Monitor office operations and project activities.",
     modules: [
       ["Employees", "employees", Users],
-      ["Projects","projects",Building2],["Website enquiries","enquiries",FileText],
+      ["Projects","projects",Building2],["Enquiries","enquiries",FileText],
       ["Clients", "clients", Building2],
       ["Work Orders", "work-orders", ClipboardList],
       ["Payroll", "payroll", Wallet],

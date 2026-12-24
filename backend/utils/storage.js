@@ -40,7 +40,7 @@ exports.put = async (file, area, ext) => {
   const id = "s3:limelight/" + area + "/" + name;
   const Key = keyFor(id, area);
   await aws().send(new PutObjectCommand({Bucket:bucket(), Key, Body:file.buffer, ContentType:types[ext]}));
-  return {public_id:id, secure_url:area==="website" ? base+name : id, bytes:file.buffer.length};
+  return {public_id:id, secure_url:id, bytes:file.buffer.length};
 };
 exports.sign = async (id, area) => {
   check(area !== "website", "Invalid private area");

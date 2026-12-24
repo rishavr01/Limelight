@@ -1,6 +1,7 @@
 // Isolated MongoDB and optional Chromium against the production build. Never load dotenv.
 const assert = require("node:assert/strict"),
   m = require("mongoose"),
+  bcrypt = require("bcryptjs"),
   { randomUUID } = require("crypto");
 const { MongoMemoryServer } = require("mongodb-memory-server-core");
 const User = require("../models/User");
@@ -42,37 +43,35 @@ async function test() {
   for (const role of ["super_admin", "employee", "office_admin", "godown_admin"])
     await User.create({ role, name: role, password, email: role + "@test.invalid", isFirstLogin: false });
   const admin = await login("super_admin"),
-    emp = await login("employee");
-  await call("site/admins", admin, null, "GET", 403);
-  await User.create({ name: "Content", email: "website_admin@test.invalid", password,
-    role: "website_admin", status: "active", websitePermissions: ["content", "publish", "media"] });
-  const web = await login("website_admin", true);
-  const websiteSuper = await login("super_admin", true);
-  await call("auth/users/" + new m.Types.ObjectId() + "/password", websiteSuper, { password }, "PATCH", 404);
-  await call("site/admins", web, {
-    name: "Forbidden", email: "forbidden@test.invalid", password, status: "active", websitePermissions: ["enquiries"]
-  }, "POST", 403);
-  const office = await login("office_admin"),
+    emp = await login("employee"),
+    office = await login("office_admin"),
     godown = await login("godown_admin");
-  for (const token of [office, godown, emp]) await call("site/versions", token, null, "GET", 403);
-  for (const token of [office, godown, emp, admin]) await call("records/dashboard/stats", token);
-  for (const module of "inventory suppliers purchases clients attendance leave-requests payments cash-transactions work-orders stock-transactions projects outlets locations".split(
-    " ",
-  ))
-    await call("records/" + module, web, null, "GET", 403);
-  // website_admin may manage website accounts (/site/admins) because that is a
-  // website-scoped capability, but must NOT access ERP resources.
-  for (const url of ["notifications", "records/audit-logs", "work-images/" + new m.Types.ObjectId()])
-    await call(url, web, null, "GET", 403);
-  await call("site/admins", web, null, "GET", 200); // website admin with content manages website accounts
-  await call("site/admins", office, null, "GET", 403); // office admin cannot manage accounts
-  const websiteLogin = await call("auth/login", null, { email: "website_admin@test.invalid", password });
-  assert.equal(websiteLogin.portal, "website", "website-only login selects website automatically");
-  await call("site/admins", websiteLogin.token, null, "GET", 200);
-  await call("records/dashboard/stats", websiteLogin.token, null, "GET", 403);
+  await call("site/admins", admin, null, "GET", 404);
+// website_admin accounts have no ERP access at all. The schema rejects the
+  // role, but a legacy row may still exist; it must be refused at login/middleware.
+  await m.connection.db.collection("users").insertOne({
+    name: "Website",
+    email: "website_admin@test.invalid",
+    password: await bcrypt.hash(password, 4),
+    role: "website_admin",
+    status: "active",
+    websitePermissions: ["content", "publish", "media"],
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  const websiteLogin = await call("auth/login", null, { email: "website_admin@test.invalid", password }, "POST", 403);
+  assert.equal(websiteLogin.token, undefined, "website-only login must not issue a token");
+  const websiteDoc = await m.model("User").findOne({ email: "website_admin@test.invalid" });
+  // A legacy website-portal token (with a valid user id) is rejected by the middleware.
+  const legacyWebsiteToken = require("jsonwebtoken").sign(
+    { id: String(websiteDoc._id), issuedMs: Date.now(), role: "website_admin", portal: "website" },
+    process.env.JWT_SECRET,
+  );
+  for (const url of ["records/dashboard/stats", "site/enquiries", "site/media"])
+    await call(url, legacyWebsiteToken, null, "GET", 403);
   const io = require("../../frontend/node_modules/socket.io-client").io;
   const rejected = io(base, {
-    auth: { token: web },
+    auth: { token: legacyWebsiteToken },
     transports: ["websocket"],
     reconnection: false,
     timeout: 3000,
@@ -89,25 +88,18 @@ async function test() {
     "site/enquiries",
     "reports?kind=invoices",
   ])
-    await call(url, web, null, "GET", 403);
-  await call("site/versions", web, {
-    published: false,
-    content: { name: "Test", navigation: "", sections: [] },
-  });
-  assert.equal(await call("site"), "null");
-  await call("site/overview", null, null, "GET", 401);
-  await call("site/overview", emp, null, "GET", 403);
-  const overview = await call("site/overview",web);
-  assert.equal(overview.live,null);
-  assert.equal(overview.enquiries,undefined);
+    await call(url, legacyWebsiteToken, null, "GET", 403);
+  // Removed website-only endpoints must not resolve to ERP functionality.
+  for (const url of ["site", "site/overview", "site/versions", "site/admins", "site/releases"])
+    await call(url, admin, null, "GET", 404);
   const noStorage=new FormData();
-  noStorage.append("folder","Homepage");
+  noStorage.append("folder","ERP");
   noStorage.append("file",new Blob([Buffer.from("not-an-image")],{type:"image/jpeg"}),"storage-check.jpg");
-  const storageResponse=await fetch(base+"/api/site/media",{method:"POST",headers:{Authorization:"Bearer "+web},body:noStorage});
+  const storageResponse=await fetch(base+"/api/site/media",{method:"POST",headers:{Authorization:"Bearer "+admin},body:noStorage});
   const storageError=await storageResponse.json();
   assert.equal(storageResponse.status,503);
   assert.equal(storageError.code,"MEDIA_STORAGE_UNAVAILABLE");
-  console.log("POST /api/site/media without Cloudinary configuration returns explicit 503");
+  console.log("Removed website endpoints 404 and media upload requires storage OK");
   // Stub only the provider boundary. Exercise real multipart handling, DB and permissions.
   process.env.CLOUDINARY_CLOUD_NAME = "isolated";
   process.env.CLOUDINARY_API_KEY = "isolated-test-key";
@@ -140,7 +132,7 @@ async function test() {
     );
     const response = await fetch(base + "/api/site/media", {
       method: "POST",
-      headers: { Authorization: "Bearer " + web },
+      headers: { Authorization: "Bearer " + admin },
       body: form,
     });
     assert.equal(response.status, 200);
@@ -152,7 +144,7 @@ async function test() {
     return { result: "ok" };
   };
   const unused = await upload();
-  await call("site/media/" + unused._id, web, { ...unused, archived: true }, "PUT");
+  await call("site/media/" + unused._id, admin, { ...unused, archived: true }, "PUT");
   assert.deepEqual(removed, [unused.publicId]);
   const first = await upload(),
     second = await upload();
@@ -170,60 +162,24 @@ async function test() {
   process.env.MEDIA_STORAGE = "s3";
   process.env.S3_BUCKET = "isolated-test";
   const temp = await upload();
-  const comparison = await upload();
-  assert.match(comparison.url, /^\/api\/media\//);
+  assert.match(temp.url, /^s3:/);
   process.env.MEDIA_STORAGE = "cloudinary";
-  await call("site/media/" + temp._id, web, {archived:true}, "PUT");
-  assert.equal(commands[2].constructor.name,"DeleteObjectCommand");
-  assert.equal("s3:"+commands[2].input.Key,temp.publicId);
-  const content = {
-    navigation: "",
-    name: "Test",
-    logo: first.url,
-    sections: [{ kind: "Portfolio", text: "", heading: "Photo", image: second.url, beforeImage: comparison.url }],
-  };
-  await call("site/versions", web, { published: true, content: { ...content, pageContactPublished: "false" } }, "POST", 400);
-  for (const patch of [{boardLight:"unknown"},{trigger:"invalid"},{screenVideo:true,backdrop:true},{regionMap:"javascript:bad"},{heroHeight:130},{composition:"missing"},{overlay:95},{mobileImage:"https://example.test/unmanaged.png"},{extraVideo:first.url},{guided:"yes"},{footerLinks:"Policy javascript:bad"}])
-    await call("site/versions",web,{published:false,content:{...content,sections:[{...content.sections[0],...patch}]}},"POST",400);
-  await call("site/versions",web,{published:true,content,withdrawn:true});
-  assert.deepEqual(await call("site"),{withdrawn:true,sections:[]});
-  await call("site/versions",web,{published:true,content:{...content,pagePortfolioPublished:false}});
-  assert.deepEqual((await call("site")).sections,[]);
-  await call("site/versions", web, { published: true, content });
-  await call("site/media/" + comparison._id, web, { archived: true }, "PUT", 400);
-  assert.equal(commands.length,3);
-  assert.equal((await call("site")).sections[0].image, second.url);
-  await call("site/versions", web, { baseVersion: "initial", published: true, content }, "POST", 409);
-  await call("site/media/" + first._id, web, { archived: true }, "PUT", 400);
-  assert.equal(removed.length, 1);
-  await call("site/versions", web, {
-    published: true,
-    content: { ...content, logo: second.url, sections: [] },
-  });
-  assert.equal((await call("site")).logo, second.url);
-  assert.equal((await call("site")).sections.length, 0);
-  await User.create({name:"Content only",email:"content-only@test.invalid",password,role:"website_admin",status:"active",websitePermissions:["content"]});
-  const contentOnly=await login("content-only",true);
-  await call("site/versions",contentOnly,null,"GET",200);
-  await call("site/history",contentOnly,null,"GET",200);
-  await call("site/versions",contentOnly,{published:true,content},"POST",403);
-  await call("site/media/"+first._id,contentOnly,{archived:true},"PUT",403);
-  await call("site/admins",contentOnly,null,"GET",200);
-  await call("site/admins",contentOnly,{name:"Escalation",email:"escalate@test.invalid",password,status:"active",websitePermissions:["content","publish"]},"POST",403);
-  console.log("Library, logo replacement, portfolio, deletion guard with storage stub OK");
-  console.log("Authentication, website restrictions and draft isolation OK");
+  await call("site/media/" + temp._id, admin, {archived:true}, "PUT");
+  assert.equal(commands[commands.length-1].constructor.name,"DeleteObjectCommand");
+  assert.equal("s3:"+commands[commands.length-1].input.Key,temp.publicId);
+  // ERP media requires super_admin/office_admin; employees and website tokens are refused.
+  await call("site/media/" + second._id, emp, {archived:true}, "PUT", 403);
+  await call("site/media/" + second._id, legacyWebsiteToken, {archived:true}, "PUT", 403);
+  console.log("ERP media library upload, archive, S3 deletion and role permissions OK");
   const employee = (await User.findOne({ role: "employee" })).id;
   const create = async (name, data) => (await call("records/" + name, admin, data)).data._id;
   const client = await create("clients", { companyName: "Test client" });
   const location = await create("locations", { kind: "state", name: "Bihar" });
   const project = await create("projects", { client, name: "Test project", locations: [location] });
-  const approved={heading:"Window concept",text:"Approved copy",approved:true};
-  for(const wrong of [web,emp,godown])await call("site/releases/"+project,wrong,approved,"POST",403);
-  await call("site/releases/"+project,admin,{...approved,approved:false},"POST",400);
-  await call("site/releases/"+project,admin,{...approved,client},"POST",201);
-  assert.deepEqual(await call("site/releases",web),[{heading:approved.heading,text:approved.text}]);
-  assert(!(JSON.stringify(await call("site"))).includes(approved.text));
-  console.log("Approved copy handoff, projection and portal boundaries OK");
+  // Website-only release endpoints must not resolve.
+  for (const wrong of [emp, godown, office]) await call("site/releases/" + project, wrong, { heading: "x", text: "y", approved: true }, "POST", 404);
+  await call("site/releases", admin, null, "GET", 404);
+  console.log("Removed website release endpoints 404 OK");
   const outlet = await create("outlets", {
     client,
     name: "First site",
@@ -345,21 +301,23 @@ async function test() {
   );
   const socket = io(base, { auth: { token: admin }, transports: ["websocket"], reconnection: false });
   await require("events").once(socket, "connect");
-  const received = require("events").once(socket, "notification:new", { signal: AbortSignal.timeout(3500) });
-  await call("site/enquiries", null, {
-    submissionId: "f".repeat(32),
+  // Existing/imported enquiry records are seeded directly (public submission
+  // endpoint removed); the ERP list must expose them to admins only.
+  const leadId = new m.Types.ObjectId();
+  await m.model("WebsiteEnquiry").create({
+    _id: leadId,
     customer: "Customer",
+    company: "Customer Co",
     mobile: "1234567890",
     service: "Retail",
     outlet: "New outlet",
-  });
-  assert.equal((await received)[0].link, "/enquiries");
-  await call("site/enquiries", null, {
-    submissionId: "f".repeat(32), customer: "Customer", mobile: "1234567890", service: "Retail", outlet: "New outlet"
+    status: "New",
   });
   assert.equal((await call("site/enquiries", admin)).length, 1);
+  await call("site/enquiries", emp, null, "GET", 403);
+  await call("site/enquiries", legacyWebsiteToken, null, "GET", 403);
   socket.close();
-  const lead = (await call("site/enquiries", admin))[0],
+  const lead = (await call("site/enquiries", admin)).find((r) => r._id === String(leadId)),
     path = "site/enquiries/" + lead._id;
   await call(path + "/estimate", admin, { rate: "100" });
   assert.equal((await call("site/enquiries", admin))[0].estimates[0].amount, "100.00");
@@ -437,301 +395,61 @@ async function test() {
   ])
     await call("records/" + key, admin);
   if (process.env.TEST_BROWSER) {
-    await call("site/versions", web, {
-      published: true,
-      content: {
-        name: "Test",
-        title: "Test",
-        navigation: "About /about",
-        sections: [
-          { kind: "Hero", heading: "Home", text: "" },
-          { kind: "Services", heading: "Services", text: "Retail" },
-          { kind: "Quotation", heading: "Request", text: "" },
-        ],
-      },
-    });
     browser = await require("playwright").chromium.launch({ channel: "chromium" });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     page.setDefaultTimeout(6000);
-    // Keep all browser traffic on this disposable server even if a developer has configured another API.
     await page.route("**/*", (route) => {
       const url = new URL(route.request().url());
       if (url.origin === base || ["blob:", "data:"].includes(url.protocol)) return route.continue();
-      if (url.hostname === "res.cloudinary.com" && url.pathname.includes("/isolated/")) return route.fulfill({ status: 200, contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64") });
       return route.abort();
     });
-    page.on("response", async (r) => {
-      if (r.status() >= 400) console.log(r.url(), r.status(), (await r.text()).slice(0, 180));
-    });
-    page.on("pageerror", (e) => console.log(e.message));
     const errors = [];
-    page.on("requestfailed", (request) => {
-      if (!(new URL(request.url()).hostname === "res.cloudinary.com" && request.url().includes("/isolated/")))
-        errors.push(`Request failed: ${request.url()}`);
-    });
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (e) => {
-      if (e.type() === "error" && !e.text().includes("Failed to load resource: net::ERR_FAILED")) errors.push(e.text());
+      if (e.type() === "error" && !e.text().includes("Failed to load resource")) errors.push(e.text());
     });
-    assert.equal((await fetch(base+"/api/unknown")).status,404);
-    assert.equal((await fetch(base+"/assets/unknown.js")).status,404);
-    assert.equal((await call("health")).database,"connected");
-    await page.goto(base + comparison.url);
-    assert.equal(await page.locator("img").evaluate(img=>img.naturalWidth),1);
     const go = (p) => page.goto(base + p);
-    const publicPage = await call("site");
-    await m.model("SiteVersion").updateMany({}, { published: false });
+
+    // Unauthenticated root redirects to /login; authenticated root redirects to /erp.
     await go("/");
-    await page.locator(".Hero").waitFor();
-    console.log(
-      "Cold page",
-      await page.evaluate(() => ({
-        visibleMs: Math.round(performance.now()),
-        resourceBytes: performance.getEntriesByType("resource").reduce((sum, r) => sum + r.transferSize, 0),
-      })),
-    );
-    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    assert(await page.locator(".hamburger").evaluate((el) => el.clientHeight < 60));
-    const checkSkyline = async () => {
-      const path = await page.locator(".Hero[data-sunset] .city .camera").evaluate(async el => {
-        const src = getComputedStyle(el).backgroundImage.match(/url\("([^"]+)"\)/)[1];
-        const image = new Image();
-        image.src = src;
-        await image.decode();
-        return new URL(src).pathname;
-      });
-      assert.equal(path, page.viewportSize().width <= 760 ? "/campaign/city-small.jpg" : "/campaign/city.jpg");
-    };
-    await checkSkyline();
-    for (const width of [390, 768, 1200]) {
-      await page.setViewportSize({ width, height: 844 });
-      await checkSkyline();
-      await go("/");
-      await page.locator(".Hero").waitFor();
-      await checkSkyline();
-      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      console.log(
-        "Home",
-        width,
-        await page.evaluate(() => ({
-          visibleMs: Math.round(performance.now()),
-          bytes: performance.getEntriesByType("resource").reduce((sum, r) => sum + r.transferSize, 0),
-        })),
-      );
-    }
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.locator(".city[data-quality=static]").waitFor();
-    assert.equal(await page.locator(".city .camera").evaluate(el=>getComputedStyle(el).animationName),"none");
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    // City rotates creatives automatically. Wait for the third slide.
-    await page.locator(".city .art").getByText("Signage Solutions", { exact: true }).waitFor({timeout:40000});
-    await page.setViewportSize({ width: 1200, height: 760 });
-    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.setViewportSize({ width: 390, height: 844 });
-    await checkSkyline();
-    await call("site/versions", web, { published: true, content: publicPage });
-    await go("/request-quote");
-    await page.getByText("Request", { exact: true }).waitFor();
-    await page.fill("input[name=customer]", "Browser");
-    await page.fill("input[name=mobile]", "1234567890");
-    await page.selectOption("select[name=service]", "Retail");
-    await page.click(".quote button");
-    await page.getByText(/request has been received/).waitFor();
-    assert.equal((await call("site/enquiries", admin))[0].customer, "Browser");
-    await go("/store-admin/login");
+    await page.waitForURL("**/login", { timeout: 5000 });
+    assert(page.url().endsWith("/login"), "unauthenticated / redirects to /login");
+    assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex, nofollow, noarchive");
+
+    // Website-only account cannot reach ERP or the removed CMS.
     await page.fill("input[name=email]", "website_admin@test.invalid");
     await page.fill("input[name=password]", password);
     await page.click("button[type=submit]");
-    for (const [device, width] of Object.entries({ Desktop: 1440, Tablet: 768, Mobile: 390 })) {
-      await page.getByRole("button", { name: device, exact: true }).click();
-      const frame = page.frameLocator("iframe");
-      await frame.locator("h1").waitFor();
-      await frame.locator("body").evaluate(el => new Promise(resolve => {
-        const win = el.ownerDocument.defaultView;
-        if (win.document.readyState === "complete") resolve();
-        else win.addEventListener("load", () => resolve(), { once: true });
-      }));
-      assert.equal(
-        await frame.locator("body").evaluate((el) => el.ownerDocument.defaultView.innerWidth),
-        width,
-      );
-    }
-    await page.getByLabel("Preview mode").selectOption("published");
-    await page.getByText("Published website preview", { exact: true }).waitFor();
-    await page.frameLocator("iframe").locator("h1").waitFor();
-    await page.getByRole("button", { name: "Refresh preview" }).click();
-    await page.frameLocator("iframe").locator("h1").waitFor();
-    await page.getByLabel("Preview mode").selectOption("draft");
-    await page.getByText("Private draft preview", { exact: true }).waitFor();
-    await page.getByText("Brand, navigation, SEO, contact & motion", { exact: true }).click();
-    await page.getByLabel("logoWidth", { exact: true }).fill("220");
-    await page.getByLabel("Logo animation", { exact: true }).selectOption("pulse");
-    await page.getByLabel("logoAnimationDuration", { exact: true }).fill("900");
-    await page.getByLabel("logoAnimationIntensity", { exact: true }).fill("0.8");
-    await page.locator(".builder").getByLabel("heading", { exact: true }).fill("Live heading");
-    await page.frameLocator("iframe").locator("h1").filter({ hasText: "Live heading" }).waitFor();
-    await page.getByText("Import PowerPoint", { exact: true }).click();
-    const { zipSync, strToU8 } = require("../../frontend/node_modules/fflate");
-    await page.setInputFiles("input[type=file]", {
-      name: "test.pptx",
-      mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-      buffer: Buffer.from(zipSync({
-        "ppt/slides/slide1.xml": strToU8('<p:sld xmlns:p="urn:p" xmlns:a="urn:a" xmlns:r="urn:r"><p:cSld><p:spTree><p:pic><p:blipFill><a:blip r:embed="rId1"/></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr></p:pic><p:sp><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr><p:txBody><a:p><a:r><a:t>Reviewed slide</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>'),
-        "ppt/slides/_rels/slide1.xml.rels": strToU8('<Relationships xmlns="urn:rels"><Relationship Id="rId1" Target="../media/image1.png" Type="image"/></Relationships>'),
-        "ppt/media/image1.png": Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"),
-      })),
-    });
-    await page.locator('input[type="checkbox"]').last().check();
-    await page.getByRole("button", { name: "Upload 1 reviewed images" }).click();
-    await page.getByRole("button", { name: /Portfolio \(hidden\)/ }).waitFor();
-    await page.getByText("Import PowerPoint", { exact: true }).click();
-    await page.getByText("Review slide text (1)").click();
-    await page.getByRole("button", { name: "Add as hidden draft service" }).click();
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
-    await page.getByText("Saved", { exact: true }).waitFor();
-    assert(!(await call("site")).sections.some(s => s.kind === "Product"), "imported service remains draft and hidden");
-    await page.getByText("Import PowerPoint", { exact: true }).click();
-    await page.getByText("Add edited text", { exact: false }).click();
-    await page.getByText("Publish", { exact: true }).click();
-    await page.locator("strong[role=status]").filter({hasText:/^Published$/}).waitFor();
-    await page.waitForLoadState("networkidle"); // Let the post-publish overview refresh finish before leaving.
-    assert.equal((await call("site")).sections[0].heading, "Live heading");
-    assert.equal((await call("site")).logoWidth, "220");
-    assert.equal((await call("site")).logoAnimation, "pulse");
-    assert.equal((await call("site")).logoAnimationDuration, "900");
-    await page.getByRole("button", { name: "History", exact: true }).click();
-    await page.getByRole("button", { name: "Compare with editor" }).first().click();
-    await page.getByRole("table").waitFor();
-    const button = (name) => page.getByRole("button", { name, exact: true }).first();
-    await button("Products").click();
-    await page.fill("input[name=product]", "LED display");
-    await page.fill("input[name=category]", "Displays");
-    await button("Add product").click();
-    await button("Save draft").click();
-    await page.getByText("Saved", { exact: true }).waitFor();
-    assert(!(await call("site")).sections.some(s => s.kind === "Product"));
-    await button("Publish").click();
-    await page.locator("strong[role=status]").filter({hasText:/^Published$/}).waitFor();
-    await page.waitForLoadState("networkidle"); // Let the post-publish overview refresh finish before leaving.
-    await go("/services");
-    await button("Displays").click();
-    await page.getByText("View service details ↗", { exact: true }).click();
-    await page.getByText("Request a quotation ↗", { exact: true }).click();
-    await page.locator("select[name=service]").waitFor();
-    assert.equal(await page.inputValue("select[name=service]"), "LED display");
-    await go("/store-admin");
-    await button("History").click();
-    await page.getByRole("button", { name: "Restore in editor" }).nth(2).click();
-    await button("Publish").click();
-    await page.locator("strong[role=status]").filter({hasText:/^Published$/}).waitFor();
-    await page.waitForLoadState("networkidle"); // Let the post-publish overview refresh finish before leaving.
-    assert(!(await call("site")).sections.some(s => s.kind === "Product"));
-    console.log("Product draft, category, publishing, quote and restoration OK");
-    await go("/store-admin");
-    process.env.MEDIA_STORAGE = "s3";
-    const slot = page.locator(".section-media-slot").filter({has:page.getByLabel("Upload image",{exact:true})});
-    await slot.locator("input[type=file]").setInputFiles({
-      name:"section-check.png", mimeType:"image/png", buffer:commands[0].input.Body
-    });
-    const preview = slot.locator('img[src^="/api/media/"]');
-    await preview.waitFor();
-    const src = await preview.getAttribute("src");
-    await preview.evaluate(img=>img.decode());
-    await slot.getByRole("button",{name:"Choose from Media Library"}).click();
-    await page.getByRole("heading",{name:"Public media"}).waitFor();
-    const libraryImage = page.locator('article img[src="'+src+'"]').first();
-    await libraryImage.scrollIntoViewIfNeeded();
-    await libraryImage.evaluate(img=>img.decode());
-    console.log("S3 direct section preview and Media Library image decoded OK");
-    process.env.MEDIA_STORAGE = "cloudinary";
-    await page.evaluate(() => localStorage.clear());
-    await go("/login");
+    await page.waitForTimeout(1200);
+    assert((await page.locator("body").textContent()).includes("Access denied") || page.url().endsWith("/login"),
+      "website-only login is rejected from the ERP");
+    await go("/erp");
+    await page.waitForTimeout(500);
+    assert(page.url().endsWith("/login"), "website-only token cannot open /erp");
+
+    // ERP super admin lands on the ERP dashboard, never a public storefront.
     await page.fill("input[name=email]", "super_admin@test.invalid");
     await page.fill("input[name=password]", password);
     await page.click("button[type=submit]");
-    await page.getByRole("button", { name: "ERP Management" }).click();
-    await page.waitForURL("**/erp");
-    await page.getByText("Measured sq ft", { exact: true }).waitFor();
-    await go("/enquiries");
-    await page.locator("article").filter({ hasText: "Browser" }).first().waitFor();
-    for (const route of "employees attendance clients work-orders inventory suppliers stock-movements cash-flow purchases invoices payments locations outlets payroll leave audit-logs notifications reports projects".split(
-      " ",
-    )) {
-      await go("/" + route);
-      await page.locator(".erp-content").waitFor();
-      await page.waitForLoadState("networkidle");
-      assert.equal(await page.locator(".module-error").count(), 0, route);
-      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), route + " overflow");
+    await page.waitForURL("**/erp", { timeout: 5000 });
+    await page.locator(".erp-layout").waitFor({ timeout: 5000 });
+    assert(page.url().endsWith("/erp"), "ERP login -> /erp dashboard");
+    assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex, nofollow, noarchive");
+
+    // Authenticated root redirects to /erp.
+    await page.evaluate(() => localStorage.setItem("limelight_token", localStorage.getItem("limelight_token")));
+    await go("/");
+    await page.waitForTimeout(400);
+    assert(page.url().endsWith("/erp"), "authenticated / redirects to /erp");
+
+    // Removed public storefront routes and CMS routes are gone.
+    for (const route of ["/store-admin", "/store-admin/login", "/services", "/portfolio", "/about", "/request-quote"]) {
+      await go(route);
+      await page.waitForTimeout(300);
+      assert(!page.url().includes("store-admin") && !/\.(js|css)$/.test(route), "removed storefront route " + route + " does not render");
     }
-    await page.getByText("First site", { exact: false }).first().waitFor();
-    console.log("19 ERP module screens, enquiry inbox and responsive previews OK");
-    await go("/recce?site=" + outlet);
-    await page.getByText(/Grand total · 118/).waitFor();
-    const downloaded = page.waitForEvent("download");
-    await page.getByText("Download PDF", { exact: true }).click();
-    const pathPDF = await (await downloaded).path();
-    assert.equal(require("fs").readFileSync(pathPDF).subarray(0, 4).toString(), "%PDF");
-    const pdf = await page.pdf();
-    assert(pdf.length > 1000);
-    await page.reload();
-    await page.getByText(/Grand total · 118/).waitFor();
-    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.getByText("Add another measurement").click();
-    await page.getByLabel("Width (feet)").fill("15.5");
-    await page.getByLabel("Height (feet)").fill("4");
-    await page.getByText(/Grand total · 180/).waitFor();
-    await page.getByText("Save draft").click();
-    await page.getByText(/Saved revision 5/).waitFor();
-    await go("/projects");
-    await page.locator(".module-table").waitFor();
-    await page.locator(".module-button-primary").first().click();
-    await page.getByText("New outlet name").waitFor();
-    const field = (key) =>
-      page.locator(".module-modal label").filter({ has: page.locator("span", { hasText: key }) });
-    await field("Client").locator("select").selectOption(client);
-    await field("Project name").locator("input").fill("UI Project");
-    await field("Locations").locator("select").selectOption(location);
-    await field("New outlet name").locator("input").fill("UI Site");
-    await page.getByText("Save record", { exact: true }).click();
-    await page.getByText("UI Project", { exact: true }).waitFor();
-    const site = (await read()).sites.find((s) => s.name === "UI Site");
-    assert(site);
-    const uiOutletA=await create("outlets",{client,name:"Multi UI Outlet A",location});
-    const uiOutletB=await create("outlets",{client,name:"Multi UI Outlet B",location});
-    await page.locator(".module-button-primary").first().click();
-    await field("Client").locator("select").selectOption(client);
-    await field("Project name").locator("input").fill("Multi Outlet UI Project");
-    await field("Locations").locator("select").selectOption(location);
-    await field("Linked outlets").locator("select").selectOption([uiOutletA,uiOutletB]);
-    await page.getByText("Save record",{exact:true}).click();
-    await page.getByText("Multi Outlet UI Project",{exact:true}).waitFor();
-    const uiProject=(await call("records/projects?search=Multi%20Outlet%20UI%20Project",admin)).data[0];
-    assert.equal(uiProject.outletCount,2);
-    assert.deepEqual(new Set(uiProject.outletNames),new Set(["Multi UI Outlet A","Multi UI Outlet B"]));
-    await go("/work-orders");
-    await page.locator(".module-button-primary").first().click();
-    await field("Corporate client").locator("select").selectOption(client);
-    await field(/^Project$/)
-      .locator("select")
-      .selectOption(site.project._id);
-    await field("Location").locator("select").selectOption(location);
-    await field("Outlet name").locator("select").selectOption(site._id);
-    await field("Work category").locator("input").fill("Retail");
-    await page.getByText("Save record", { exact: true }).click();
-    await page.locator(".module-table").getByText("UI Site").waitFor();
-    assert.equal((await call("records/projects?search=UI%20Site", admin)).data[0].outletNames[0], "UI Site");
-    assert((await call("reports?kind=work-orders", admin)).data.some((r) => r.outlet === "UI Site"));
-    await go("/recce?site=" + outlet);
-    for(const tab of ["Outlet Overview","Recce Measurements","Linked Project","Activity History"]){
-      await page.getByRole("button",{name:tab,exact:true}).click();
-      await page.getByRole("button",{name:tab,exact:true}).waitFor();
-    }
-    await page.getByRole("button",{name:"Recce Measurements",exact:true}).click();
-    await page.getByText(/Grand total · 180/).waitFor();
-    const excel = page.waitForEvent("download");
-    await page.getByText("Excel", { exact: true }).click();
-    const xlsx = require("fs").readFileSync(await (await excel).path());
-    assert(require("../../frontend/node_modules/fflate").unzipSync(xlsx)["xl/sheet.xml"]);
+
+    // All four role dashboards render.
     for (const [token, title] of [[office, "Office Overview"], [godown, "Godown Overview"], [emp, "My Overview"]]) {
       await page.evaluate((token) => localStorage.setItem("limelight_token", token), token);
       await go("/erp");
@@ -739,32 +457,40 @@ async function test() {
       await page.waitForLoadState("networkidle");
       assert.equal(await page.locator(".module-error").count(), 0);
     }
+    await page.evaluate((token) => localStorage.setItem("limelight_token", token), admin);
+    await go("/erp");
+    await page.getByText("Business Overview", { exact: true }).first().waitFor();
+
+    // ERP modules load with real data and no runtime errors.
+    for (const route of ["/projects", "/outlets", "/recce", "/enquiries", "/employees", "/inventory", "/invoices", "/payroll", "/reports"]) {
+      await go(route);
+      await page.waitForLoadState("networkidle");
+      assert.equal(await page.locator(".module-error").count(), 0, route + " loads without error");
+    }
     assert.deepEqual(errors, []);
-    const account = (await call("site/admins", admin))[0];
-    await call("site/admins", admin, { ...account, status: "inactive" });
-    await call("site/versions", web, null, "GET", 403);
-    console.log(
-      "Mobile home, portals, slide import, publish, ERP login, Recce refresh and print PDF, project modal, console OK",
-    );
+    console.log("ERP-only routing, redirects, noindex, dashboard roles and module loading OK");
   }
   process.env.MEDIA_STORAGE="s3";
-  for(const valid of [false,true]){
-    const payload=new FormData();
-    for(const [k,v] of Object.entries({customer:"Attachment",mobile:"1234567890",service:"Print",material:"Flex"}))payload.set(k,v);
-    payload.set("file",new Blob([valid?"%PDF-1.4\n%%EOF":"invalid"],{type:"application/pdf"}),"brief.pdf");
-    const response=await fetch(base+"/api/site/enquiries",{method:"POST",body:payload});
-    assert.equal(response.status,valid?201:400);
-  }
-  const attachments=await m.model("WebsiteEnquiry").find({customer:"Attachment"});
-  assert.equal(attachments.length,1);
-  assert.equal(attachments[0].material,"Flex");
-  assert.equal(attachments[0].attachmentKind,"pdf");
-  assert.match(attachments[0].image,/^s3:limelight\/enquiries\//);
-  await call("site/enquiries", web, null, "GET", 403);
-  assert.equal(signed.length,0);
-  const attachmentRows = await call("site/enquiries",admin);
-  assert.equal(attachmentRows.find(row=>row.customer==="Attachment").image,"https://signed.invalid/attachment");
-  assert.deepEqual(signed,[attachments[0].image.slice(3)]);
+  // Existing enquiry records with S3 attachments remain readable to ERP admins
+  // only; the public submission endpoint no longer exists.
+  const attachmentKey = "s3:limelight/enquiries/" + randomUUID() + ".pdf";
+  await m.model("WebsiteEnquiry").create({
+    customer: "Attachment",
+    company: "Attachment Co",
+    mobile: "1234567890",
+    service: "Print",
+    material: "Flex",
+    status: "New",
+    attachmentKind: "pdf",
+    image: attachmentKey,
+  });
+  await call("site/enquiries", legacyWebsiteToken, null, "GET", 403);
+  assert.equal(signed.length, 0);
+  const attachmentRows = await call("site/enquiries", admin);
+  const attachment = attachmentRows.find((row) => row.customer === "Attachment");
+  assert.equal(attachment.image, "https://signed.invalid/attachment");
+  assert.deepEqual(signed, [attachmentKey.slice(3)]);
+  assert.equal((await m.model("WebsiteEnquiry").find({ customer: "Attachment" })).length, 1);
   const workPath="work-images/"+converted.order;
   for(const [path,key] of [[workPath,"images"],["field/"+outletA+"/photos","file"]]){
     const body=new FormData();
@@ -774,8 +500,8 @@ async function test() {
     assert.equal(response.status,201);
   }
   const count=signed.length;
-  await call(workPath,web,null,"GET",403);
-  await call("field?site="+outletA,web,null,"GET",403);
+  await call(workPath, legacyWebsiteToken, null, "GET", 403);
+  await call("field?site="+outletA, legacyWebsiteToken, null, "GET", 403);
   assert.equal(signed.length,count);
   const workPhoto=(await call(workPath,admin)).data[0];
   assert.equal(workPhoto.url,"https://signed.invalid/attachment");

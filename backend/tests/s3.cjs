@@ -24,10 +24,12 @@ const png = {mimetype:"image/png",buffer:Buffer.from("89504e470d0a1a0a00","hex")
 const pdf = {mimetype:"application/pdf",buffer:Buffer.from("%PDF-1.7")};
 const video = {mimetype:"video/mp4",buffer:Buffer.from("000000106674797069736f6d00000000","hex")};
 
-test("website types, signature checks and fail closed", async t => {
+test("media is stored privately and never exposed via a public /api/media URL", async t => {
   for (const [file,folder] of [[png,"Logos"],[pdf,"Documents"],[video,"Videos"]]) {
     const result = await agency.publicAsset(file,folder);
-    assert(storage.websiteUrl(result.secure_url));
+    // ERP media must not be reachable through the removed public /api/media route.
+    assert(!storage.websiteUrl(result.secure_url), "media is not a public website URL");
+    assert.equal(result.secure_url, result.public_id, "media URL is the private object id");
     assert.equal(commands.at(-1).input.ContentType,file.mimetype);
     assert.equal("s3:"+commands.at(-1).input.Key,result.public_id);
     await assert.rejects(agency.publicAsset({...file,buffer:Buffer.alloc(30)},folder),{status:400});
@@ -70,8 +72,11 @@ async function request(name,range) {
   await storage.serve({params:{name},path:"/api/media/"+name,headers:{range}},res,assert.fail);
   return {code:res.statusCode,headers,body};
 }
-test("website stream only accepts generated names and single ranges",async()=>{
-  const name=(await agency.publicAsset(video,"Videos")).secure_url.split("/").pop();
+test("private media stream util only accepts generated names and single ranges",async()=>{
+  // The util is no longer mounted at a public route; this validates its path
+  // containment/range logic directly so a future mis-mount cannot escape.
+  const stored = await storage.put(video,"website","mp4");
+  const name=stored.public_id.slice("s3:limelight/website/".length);
   const result=await request(name,"bytes=0-2");
   assert.equal(result.code,206);
   assert.equal(result.headers["Content-Range"],"bytes 0-2/16");

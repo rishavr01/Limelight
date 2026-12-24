@@ -74,7 +74,7 @@ const login = async (req, res) => {
       });
     }
 
-    const portal = user.role === "website_admin" ? "website" : "erp";
+    const portal = "erp";
     if (!authorizedWorkspaces(user).includes(portal)) return res.status(403).json({ success: false, message: "Access denied" });
     return issueWorkspaceSession(user, portal, res, attemptKey);
   } catch (error) {
@@ -89,14 +89,10 @@ const selectWorkspace = async (req, res) => {
 };
 
 const authorizedWorkspaces = (user) => {
-  const workspaces = [];
-  if (["super_admin", "office_admin", "godown_admin", "employee"].includes(user.role)) workspaces.push("erp");
-  if (user.role === "website_admin" && (user.websitePermissions || []).some((p) => ["content", "publish", "media", "enquiries"].includes(p))) workspaces.push("website");
-  return workspaces;
+  return ["super_admin", "office_admin", "godown_admin", "employee"].includes(user.role) ? ["erp"] : [];
 };
 
 const issueWorkspaceSession = async (user, portal, res, attemptKey) => {
-    if (portal === "website") await require('../models/AuditLog').create({user:user.id,userName:user.name,module:"website",action:"SIGN_IN"});
     user.lastLogin = new Date();
     await user.save();
     if (attemptKey) loginAttempts.delete(attemptKey);
@@ -113,14 +109,14 @@ const issueWorkspaceSession = async (user, portal, res, attemptKey) => {
         employeeId: user.employeeId,
         name: user.name,
         email: user.email,
-        role: user.role,websitePermissions:user.websitePermissions,
+        role: user.role,
         department: user.department,
         designation: user.designation,
         profileImage: user.profileImage,
         isFirstLogin: user.isFirstLogin
       }
     });
-};
+  };
 
 function incrementLoginAttempts(key) {
   const attempt = loginAttempts.get(key);
@@ -244,7 +240,6 @@ const createInitialAdmin = async (req, res) => {
 
 module.exports = {
   login,
-  selectWorkspace,
   getMe,
   createInitialAdmin
 };

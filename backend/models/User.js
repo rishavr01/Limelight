@@ -37,11 +37,9 @@ const userSchema = new mongoose.Schema(
       select: false
     },
 
-    websitePermissions:[{type:String,enum:["content","publish","media","enquiries"]}],
     role: {
       type: String,
       enum: [
-        "website_admin",
         "super_admin",
         "office_admin",
         "godown_admin",

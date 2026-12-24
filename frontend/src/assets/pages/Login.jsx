@@ -12,7 +12,7 @@ export default function Login() {
   const [logo,setLogo]=useState("");
   React.useEffect(()=>{
     const controller=new AbortController();
-    api.get("/site",{signal:controller.signal}).then(({data})=>setLogo(data?.loginLogo || data?.logo || "")).catch(()=>{});
+    api.get("/auth/branding",{signal:controller.signal}).then(({data})=>setLogo(data?.loginLogo || data?.logo || "")).catch(()=>{});
     return ()=>controller.abort();
   },[]);
   const { login } = useAuth();
@@ -47,8 +47,8 @@ export default function Login() {
 
     try {
       setLoading(true);
-      const result = await login(form.email.trim(), form.password);
-      navigate(result.role === "website_admin" ? "/store-admin" : "/erp", { replace: true });
+      await login(form.email.trim(), form.password);
+      navigate("/erp", { replace: true });
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -62,7 +62,6 @@ export default function Login() {
 
   return (
     <main className="login-page">
-      <a href="/" className="login-home-link">← Back to website</a>
       <section className="login-brand-panel">
         <div className="login-brand-content">
           <div className="login-logo">
@@ -74,8 +73,8 @@ export default function Login() {
           </div>
 
           <div className="login-brand-message">
-            <span className="login-eyebrow">LIMELIGHT ONE PLATFORM</span>
-            <h1>One platform.<br />Complete control.</h1>
+            <span className="login-eyebrow">LIMELIGHT ERP</span>
+            <h1>Operations.<br />Payroll. Performance.</h1>
             <p>
               Manage your workforce, advertising projects, inventory,
               operations and business performance from one central platform.
@@ -173,7 +172,6 @@ export default function Login() {
               >
                 {recovery ? "Hide help" : "Forgot password?"}
               </button>
-              <a href="/" className="login-back-link">← Back to website</a>
             </div>
           </form>
 
